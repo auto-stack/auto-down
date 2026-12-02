@@ -16,9 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseSource, REPO_ROOT } from './doc-parse.mjs';
-import { encodeDocWire, encodeRequest } from './wire.mjs';
-import { encodeStylesWire } from './style-wire.mjs';
-import { emitTypst, validatePublication, backendCapabilityDiagnostics, buildStyleInspect } from './emit-typst.mjs';
+import { evaluatePublication, publicationInputs } from './evaluate-publication.mjs';
+import { emitTypst, backendCapabilityDiagnostics, buildStyleInspect } from './emit-typst.mjs';
 import { locateTypst, typstVersion, typstCompile, typstQuery, typstFonts, PINNED_TYPST_VERSION } from './typst.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -110,41 +109,6 @@ function fail(error) {
   process.exit(1);
 }
 
-// PLAN-083：Auto 入口不经 file 模块读写（本机 VM 缺陷：入口 use file 时部分被调函数
-// 被错误编译）。输入经环境变量（PLAN083_*）传入，输出打印到 stdout 由宿主捕获。
-// PLAN-084：执行端显式选择（§2.1/AC-08）。当前 auto 构建的脚本面默认已是 ACE sys
-// 车道（该车道不支持本原型的 record/str 方法形态，见 PLAN-084 §7 T-00 矩阵）；
-// 出版接口默认显式选择**已验旧版 VM 车道**（AUTO_ACE_CANDIDATE=0），
-// `--auto-engine ace` 改用构建默认车道（当前为 ACE sys；AV/A2R 缺口与复验
-// 条件见 PLAN-084 §7）。
-function runAuto(entry, runDir, inputs, engine) {
-  const autoCmd = process.env.PLAN082_AUTO || 'auto';
-  // ace = 当前构建的默认脚本车道（ACE sys）：显式置 1，抵消外层可能的回退钮环境
-  const engineEnv = engine === 'ace' ? { AUTO_ACE_CANDIDATE: '1', AUTO_ACE_SCRIPT_SYS: '1' } : { AUTO_ACE_CANDIDATE: '0' };
-  const started = Date.now();
-  const result = spawnSync(autoCmd, [entry], {
-    cwd: PROTO_ROOT,
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      ...engineEnv,
-      PLAN083_WIRE: inputs.wire,
-      PLAN083_REQUEST: inputs.request,
-      PLAN083_STYLES: inputs.stylesWire,
-    },
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return {
-    command: `${autoCmd} ${entry}`,
-    engine,
-    code: result.status ?? -1,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-    ms: Date.now() - started,
-    error: result.error ? String(result.error.message ?? result.error) : null,
-  };
-}
-
 function autoVersion() {
   const autoCmd = process.env.PLAN082_AUTO || 'auto';
   const result = spawnSync(autoCmd, ['--version'], { encoding: 'utf8' });
@@ -183,21 +147,9 @@ async function main() {
   report.diagnostics.push(...doc.diagnostics);
 
   // 2. 编码 doc-wire + request（v2 默认；v1 仍可用——082 样例兼容）
-  const wire = encodeDocWire(doc, { version: opts.docWireVersion });
-  const request = encodeRequest({
-    template: opts.template,
-    view: opts.view,
-    font_size: opts.fontSize,
-    columns: opts.columns,
-    paper: opts.paper,
-    margin: opts.margin,
-    header_text: opts.headerText ?? '',
-  });
-  let stylesWire = 'STYLEWIRE 1\nend\n';
-  if (opts.docStyles) {
-    const raw = JSON.parse(readFileSync(opts.docStyles, 'utf8'));
-    stylesWire = encodeStylesWire(raw);
-  }
+  const styles = opts.docStyles ? JSON.parse(readFileSync(opts.docStyles, 'utf8')) : null;
+  const inputs = publicationInputs(doc, opts, styles);
+  const { wire, request, stylesWire } = inputs;
   writeFileSync(path.join(opts.out, 'doc.wire'), wire);
   writeFileSync(path.join(opts.out, 'request.txt'), request);
   writeFileSync(path.join(opts.out, 'styles.wire'), stylesWire);
@@ -206,52 +158,19 @@ async function main() {
 
   // 3. Auto 求值（模板投影 + 样式合成 + 呈现）；结果从 stdout 捕获
   //   （Auto 入口不经 file 模块读写——本机 VM 缺陷规避，见 templates/main.at 头注）
-  const auto = runAuto(opts.autoEntry, opts.out, { wire, request, stylesWire }, opts.autoEngine);
+  const publicationPath = path.join(opts.out, 'publication.json');
+  const { auto, publication } = await evaluatePublication(opts.autoEntry, PROTO_ROOT, inputs, opts.autoEngine, {
+    onRaw(rawText) {
+      writeFileSync(publicationPath, rawText);
+      writeFileSync(path.join(opts.out, 'publication.raw.json'), rawText);
+    },
+  });
   report.stages.auto = {
     ms: auto.ms,
     code: auto.code,
     command: auto.command,
     stdout_tail: auto.stdout.trim().split('\n').slice(-3).join('\n'),
   };
-  if (auto.code !== 0) {
-    throw Object.assign(
-      new Error(
-        `Auto execution failed (exit ${auto.code}): ${(auto.stderr || auto.stdout).trim().slice(-2000)}`,
-      ),
-      { code: 'E_AUTO_RUN', details: { entry: path.relative(REPO_ROOT, opts.autoEntry), exit: auto.code } },
-    );
-  }
-  const jsonLine = auto.stdout
-    .split('\n')
-    .map((l) => l.trim())
-    .find((l) => l.startsWith('{') && l.endsWith('}'));
-  if (!jsonLine) {
-    throw Object.assign(new Error('Auto run printed no JSON envelope to stdout'), {
-      code: 'E_IR_MISSING',
-    });
-  }
-  const publicationPath = path.join(opts.out, 'publication.json');
-  const rawText = jsonLine + '\n';
-  writeFileSync(publicationPath, rawText);
-
-  // 4. 校验 IR 信封
-  writeFileSync(path.join(opts.out, 'publication.raw.json'), rawText);
-  let envelope;
-  try {
-    envelope = JSON.parse(rawText);
-  } catch (err) {
-    throw Object.assign(new Error(`Auto produced invalid JSON: ${err.message}`), {
-      code: 'E_IR_PARSE',
-      details: { raw: rawText.slice(0, 400) },
-    });
-  }
-  if (envelope.ok !== true) {
-    throw Object.assign(new Error(envelope.error?.message ?? 'Auto reported a template error'), {
-      code: envelope.error?.code ?? 'E_TEMPLATE',
-      details: { from: 'auto templates/main.at' },
-    });
-  }
-  const publication = validatePublication(envelope.publication);
   const pretty = JSON.stringify(publication, null, 2) + '\n';
   writeFileSync(path.join(opts.out, 'publication.json'), pretty);
   report.outputs.publication_ir = {

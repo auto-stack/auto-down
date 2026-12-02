@@ -54,10 +54,10 @@ const META_KEYS = new Set(['title', 'author', 'authors', 'abstract', 'lang', 'da
 export function splitFrontmatter(text) {
   const normalized = text.replace(/\r\n?/g, '\n');
   if (!normalized.startsWith('---\n')) {
-    return { meta: {}, body: normalized, unknownKeys: [] };
+    return { meta: {}, body: normalized, unknownKeys: [], firstBodyRow: 0 };
   }
-  const end = normalized.indexOf('\n---', 4);
-  if (end < 0) {
+  const end = normalized.slice(3).search(/\n---(?=\n|$)/) + 3;
+  if (end < 3) {
     const error = new Error('frontmatter opened with --- but never closed');
     error.code = 'E_FRONTMATTER';
     throw error;
@@ -91,7 +91,7 @@ export function splitFrontmatter(text) {
       meta[key] = value;
     }
   }
-  return { meta, body: rest, unknownKeys };
+  return { meta, body: rest, unknownKeys, firstBodyRow: normalized.slice(0, normalized.length - rest.length).split('\n').length - 1 };
 }
 
 // ---------------------------------------------------------------------------
@@ -245,11 +245,14 @@ function paragraphSegments(node, diagnostics, nodeId) {
  * @param {string} absPath
  * @returns {Promise<{meta: object, blocks: object[], diagnostics: object[], relSource: string}>}
  */
-export async function parseSource(absPath) {
+export function parseSource(absPath) {
+  return parseSourceText(absPath, readFileSync(absPath, 'utf8'));
+}
+
+export async function parseSourceText(absPath, text, { locate = false } = {}) {
   const parser = await loadEngineParser();
   const { BlockType, parse_blocks: parseBlocks } = parser;
-  const text = readFileSync(absPath, 'utf8');
-  const { meta: fm, body, unknownKeys } = splitFrontmatter(text);
+  const { meta: fm, body, unknownKeys, firstBodyRow } = splitFrontmatter(text);
 
   const diagnostics = [];
   for (const key of unknownKeys) {
@@ -258,11 +261,28 @@ export async function parseSource(absPath) {
 
   const root = parseBlocks(body, true);
   const blocks = [];
+  const ranges = new Map();
+  const originByBlock = new Map();
+  const bodyRows = locate ? parser.locateBlockRows(body) : [];
+  const offsets = locate ? lineOffsets(text) : [];
+  if (locate && bodyRows.length !== root.children.length) {
+    throw Object.assign(new Error('Parser block count differs from source row count'), { code: 'E_SOURCE_MAP' });
+  }
   const unsupported = [];
   const kindName = (kind) => BlockType[kind] ?? `Unknown(${kind})`;
 
-  for (const node of root.children ?? []) {
+  function addBlock(block, sourceId = block.id) {
+    blocks.push(block);
+    if (locate) originByBlock.set(block, ranges.get(sourceId));
+  }
+
+  for (const [index, node] of (root.children ?? []).entries()) {
     const id = node.id;
+    if (locate) {
+      const rows = bodyRows[index];
+      const range = sourceRange(text, offsets, firstBodyRow + rows.start, firstBodyRow + rows.end);
+      ranges.set(id, range);
+    }
     const kind = kindName(node.kind);
     if (kind === 'Heading') {
       const level = Number(attrValue(node, 'level', 1)) || 1;
@@ -271,11 +291,11 @@ export async function parseSource(absPath) {
         unsupported.push({ id, kind, reason: 'empty heading' });
         continue;
       }
-      blocks.push({ id, kind: 'heading', level: Math.min(Math.max(level, 1), 6), text: headingText });
+      addBlock({ id, kind: 'heading', level: Math.min(Math.max(level, 1), 6), text: headingText });
     } else if (kind === 'Paragraph') {
       const defMatch = inlineText(node).match(FOOTNOTE_DEF_RE);
       if (defMatch) {
-        blocks.push({ id, kind: 'footnote_def', label: defMatch[1], text: defMatch[2] });
+        addBlock({ id, kind: 'footnote_def', label: defMatch[1], text: defMatch[2] });
         continue;
       }
       const { segments, plainMarks } = paragraphSegments(node, diagnostics, id);
@@ -315,15 +335,15 @@ export async function parseSource(absPath) {
           .join('')
           .trim();
         const caption = captionFromText !== '' ? captionFromText : images[0].alt;
-        blocks.push({ id, kind: 'figure', src: images[0].src, caption });
+        addBlock({ id, kind: 'figure', src: images[0].src, caption });
         continue;
       }
       const hasContent = segments.some((s) => s.kind !== 'text' || s.text.trim() !== '');
       if (!hasContent) continue;
-      blocks.push({ id, kind: 'paragraph', segments });
+      addBlock({ id, kind: 'paragraph', segments });
     } else if (kind === 'MathBlock') {
       const source = (node.inlines ?? []).map((s) => s.text ?? '').join('');
-      blocks.push({ id, kind: 'equation', dialect: 'typst', source: source.trim() });
+      addBlock({ id, kind: 'equation', dialect: 'typst', source: source.trim() });
     } else if (kind === 'ListBlock') {
       const ordered = Number(attrValue(node, 'ordered', 0)) === 1;
       const items = [];
@@ -361,7 +381,7 @@ export async function parseSource(absPath) {
         unsupported.push({ id, kind, reason: 'list has no renderable items' });
         continue;
       }
-      blocks.push({ id, kind: 'list', ordered, items });
+      addBlock({ id, kind: 'list', ordered, items });
     } else if (kind === 'Table') {
       const rows = [];
       for (const row of node.children ?? []) {
@@ -389,9 +409,9 @@ export async function parseSource(absPath) {
         unsupported.push({ id, kind, reason: 'ragged table rows' });
         continue;
       }
-      blocks.push({ id, kind: 'table', cols, rows });
+      addBlock({ id, kind: 'table', cols, rows });
     } else if (kind === 'ThematicBreak') {
-      blocks.push({ id, kind: 'thematic_break' });
+      addBlock({ id, kind: 'thematic_break' });
     } else if (kind === 'Callout') {
       const ctype = String(attrValue(node, 'type', 'note'));
       const title = normalizeText(String(attrValue(node, 'title', '')));
@@ -421,7 +441,7 @@ export async function parseSource(absPath) {
             error.details = { node_id: id, line: line.slice(0, 120) };
             throw error;
           }
-          blocks.push({ id: `${id}-${m[1]}`, kind: 'bib_entry', key: m[1], text: m[2] });
+          addBlock({ id: `${id}-${m[1]}`, kind: 'bib_entry', key: m[1], text: m[2] }, id);
         }
         continue;
       }
@@ -434,7 +454,7 @@ export async function parseSource(absPath) {
           detail: 'inline marks inside callout body are flattened',
         });
       }
-      blocks.push({ id, kind: 'callout', callout_type: ctype, title, body: body_ });
+      addBlock({ id, kind: 'callout', callout_type: ctype, title, body: body_ });
     } else {
       unsupported.push({ id, kind, reason: 'not in the prototype whitelist' });
     }
@@ -479,8 +499,15 @@ export async function parseSource(absPath) {
     anchored.push(block);
   }
 
+  const origins = new Map();
+  if (locate) for (const block of anchored) {
+    const positions = origins.get(block.id) ?? [];
+    positions.push(originByBlock.get(block));
+    origins.set(block.id, positions);
+  }
   return {
     blocks: anchored,
+    ...(locate && { origins }),
     meta: {
       title: fm.title ?? '',
       authors: fm.authors ?? [],
@@ -493,4 +520,25 @@ export async function parseSource(absPath) {
     diagnostics,
     relSource: path.basename(absPath),
   };
+}
+
+function lineOffsets(text) {
+  const offsets = [{ utf16: 0, utf8: 0 }];
+  let start = 0;
+  let bytes = 0;
+  for (const match of text.matchAll(/\r\n|\r|\n/g)) {
+    const end = match.index + match[0].length;
+    bytes += Buffer.byteLength(text.slice(start, end));
+    offsets.push({ utf16: end, utf8: bytes });
+    start = end;
+  }
+  offsets.push({ utf16: text.length, utf8: bytes + Buffer.byteLength(text.slice(start)) });
+  return offsets;
+}
+
+function sourceRange(text, offsets, first, end) {
+  const start = offsets[first];
+  const limit = offsets[end];
+  const utf16 = limit.utf16 - (text.slice(start.utf16, limit.utf16).match(/\r?\n$|\r$/)?.[0].length ?? 0);
+  return { line: first + 1, start, end: { utf16, utf8: limit.utf8 - (limit.utf16 - utf16) } };
 }

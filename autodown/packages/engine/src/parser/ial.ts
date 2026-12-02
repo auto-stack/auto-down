@@ -19,10 +19,12 @@ export class TableAttr {
 export class PreDoc {
     md: string;
     tableAttrs: TableAttr[];
+    sourceRows: number[];
 
-    constructor(md: string, tableAttrs: TableAttr[]) {
+    constructor(md: string, tableAttrs: TableAttr[], sourceRows: number[]) {
         this.md = md;
         this.tableAttrs = tableAttrs;
+        this.sourceRows = sourceRows;
     }
 }
 
@@ -461,6 +463,7 @@ export function preprocessMarkdown(md: string): PreDoc {
     const lines = md.split("\n");
     let attrs: TableAttr[] = [];
     let out: string[] = [];
+    let sourceRows: number[] = [];
     let i: number = 0;
     while (i < Number(lines.length)) {
         let matched: boolean = false;
@@ -488,6 +491,7 @@ export function preprocessMarkdown(md: string): PreDoc {
                                 let k: number = i;
                                 while (k < j) {
                                     out.push(lines[k]);
+                                    sourceRows.push(k);
                                     k += 1;
                                 }
                                 i = j + 1;
@@ -500,10 +504,11 @@ export function preprocessMarkdown(md: string): PreDoc {
         }
         if (!matched) {
             out.push(lines[i]);
+            sourceRows.push(i);
             i += 1;
         }
     }
-    return new PreDoc(out.join("\n"), attrs);
+    return new PreDoc(out.join("\n"), attrs, sourceRows);
 }
 
 export function buildIAL(colwidth: (number | null)[], rowheight: (number | null)[]): string | null {

@@ -22,6 +22,7 @@ pub type TableAttr {
 pub type PreDoc {
     md str
     tableAttrs List<TableAttr>
+    sourceRows List<int>
 }
 
 // ------------------------------------------------------------- str helpers
@@ -409,6 +410,7 @@ pub fn preprocessMarkdown(md str) PreDoc {
     let lines = md.split("\n")
     var attrs List<TableAttr> = []
     var out List<str> = []
+    var sourceRows List<int> = []
     var i int = 0
     while i < lines.length.to(int) {
         var matched bool = false
@@ -436,6 +438,7 @@ pub fn preprocessMarkdown(md str) PreDoc {
                                 var k int = i
                                 while k < j {
                                     out.push(lines[k])
+                                    sourceRows.push(k)
                                     k += 1
                                 }
                                 i = j + 1
@@ -448,10 +451,11 @@ pub fn preprocessMarkdown(md str) PreDoc {
         }
         if !matched {
             out.push(lines[i])
+            sourceRows.push(i)
             i += 1
         }
     }
-    return PreDoc(out.join("\n"), attrs)
+    return PreDoc(out.join("\n"), attrs, sourceRows)
 }
 
 pub fn buildIAL(colwidth List<int?>, rowheight List<int?>) str? {

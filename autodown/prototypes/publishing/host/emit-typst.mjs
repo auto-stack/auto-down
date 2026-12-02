@@ -475,10 +475,10 @@ function colorOf(c) {
   return `rgb("#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('')}")`;
 }
 
-// occurrence → Typst label（`#` 等非标识字符归一为 `-`；前缀按种类区分命名空间）
+// Encode occurrence punctuation without colliding with authored anchor IDs.
 function labelOf(kind, occ) {
   const prefix = kind === 'heading' ? 'h' : kind === 'figure' ? 'f' : kind === 'equation' ? 'eq' : 'x';
-  return `${prefix}-${String(occ).replace(/[^A-Za-z0-9_.-]/g, '-')}`;
+  return `${prefix}-${String(occ).replace(/[^A-Za-z0-9_-]/gu, (char) => `.${char.codePointAt(0).toString(16)}.`)}`;
 }
 
 // 文本属性包裹（size/weight/italic/color/font；未设置的属性不输出）
@@ -509,11 +509,17 @@ function parWrap(para, body) {
  * @param {object} pub validated publication-ir-v2
  * @returns {{typ: string, sourceMap: object, config: object, backendDiags: object[]}}
  */
-export function emitTypst(pub) {
+export function emitTypst(pub, { preview = false } = {}) {
   validatePublication(pub);
   const backendDiags = backendCapabilityDiagnostics(pub);
   const lines = [];
   const sourceMap = [];
+  const anchors = [];
+  const track = preview ? (occurrence, label) => {
+    const key = String(anchors.length);
+    anchors.push({ key, occurrence, label, chunk: lines.length });
+    return label ? '' : `#preview-anchor(${typstString(key)})`;
+  } : null;
   const push = (line = '') => {
     lines.push(line);
     return lines.length;
@@ -618,6 +624,11 @@ export function emitTypst(pub) {
     push(`  ${key}: ${rendered},`);
   }
   push(')) <plan082-config>');
+  let locationQuery;
+  if (preview) {
+    push('#let preview-anchor(id) = context [#metadata((key: id, at: here().position())) <preview-anchor>]');
+    locationQuery = push() - 1;
+  }
 
   // ---- 标题 / 作者 / 摘要区（文档作用域计算样式驱动；slides 视图跳过论文式标题区）----
   if (pub.view !== 'slides') {
@@ -673,6 +684,8 @@ export function emitTypst(pub) {
     contentByOcc,
     headingNumbered: numbering !== '',
     eqNumbered,
+    track,
+    imagePrefix: preview ? 'images/' : '',
   };
   let inColumns = false;
   let pendingOpen = false;
@@ -893,15 +906,33 @@ export function emitTypst(pub) {
       push(`#heading(level: 1, numbering: none)[${typstText(pub.bib_title)}]`);
     }
     bibEntries.forEach((b, i) => {
+      track?.(b.occ, `bib-${b.key}`);
       push(`#par(justify: true)[#text(size: 8.5pt)[#text(weight: "bold")[[${i + 1}] ] ${typstText(b.text)}]] <bib-${b.key}>`);
     });
   }
 
+  if (preview) {
+    const labeled = anchors.filter((a) => a.label);
+    lines[locationQuery] = `#context [${labeled.map(({ key, label }) =>
+      `#metadata((key: ${typstString(key)}, at: locate(label(${typstString(label)})).position())) <preview-anchor>`).join('')}]`;
+  }
   const typ = lines.join('\n') + '\n';
+  let utf8 = 0;
+  let line = 1;
+  const offsets = preview ? lines.map((value) => {
+    const at = { utf8, line };
+    utf8 += Buffer.byteLength(value) + 1;
+    line += value.split('\n').length;
+    return at;
+  }) : [];
+  if (preview) offsets.push({ utf8, line });
   return {
     typ,
     config,
     backendDiags,
+    ...(preview && { previewAnchors: anchors.map(({ key, occurrence, chunk }) => ({
+      key, occurrence, typst: { start: offsets[chunk], end: offsets[chunk + 1] },
+    })) }),
     sourceMap: {
       schema_version: 'source-map-v0',
       source: pub.document.source,
@@ -948,7 +979,7 @@ function emitSegments(segments, ctx, fromOcc) {
     } else if (seg.kind === 'footnote') {
       const def = ctx.footnoteDefs.get(seg.label);
       if (def) {
-        out += `#footnote[${typstText(def.text)}]`;
+        out += `#footnote[${ctx.track?.(def.occ) ?? ''}${typstText(def.text)}]`;
       } else {
         out += typstText(`[^${seg.label}]`);
       }
@@ -970,29 +1001,34 @@ function emitBlocks(push, bodyIndent, entry, computed, ctx) {
   if (spacingAbove) push(`${bodyIndent}${spacingAbove}`);
 
   for (const block of entry.blocks) {
+    const mark = (label) => ctx.track?.(entry.occurrence_id, label) ?? '';
     if (block.kind === 'heading') {
-      const label = labelOf('heading', ctx.semantic?.occ ?? block.id);
+      const label = labelOf('heading', entry.occurrence_id);
       // 渲染规则接管编号的标题（如 chapter-h1 的“第N章”）局部关闭 Typst 编号
       if (entry.rule !== '' && entry.role === 'heading') {
         push(`${bodyIndent}#[#set heading(numbering: none)`);
+        mark(label);
         push(`${bodyIndent}  ${'='.repeat(block.level)} ${textWrap(text, typstText(block.text))} <${label}>`);
         push(`${bodyIndent}]`);
       } else {
+        mark(label);
         push(`${bodyIndent}${'='.repeat(block.level)} ${textWrap(text, typstText(block.text))} <${label}>`);
       }
       push('');
     } else if (block.kind === 'paragraph') {
-      const fromOcc = ctx.semantic?.occ ?? block.occ ?? block.id;
+      const fromOcc = entry.occurrence_id;
+      const anchor = mark();
       const body = block.segments
         ? emitSegments(block.segments, ctx, fromOcc)
         : typstText(block.text ?? '');
-      push(`${bodyIndent}${parWrap(para, textWrap(text, body))}`);
+      push(`${bodyIndent}${parWrap(para, textWrap(text, anchor + body))}`);
       push('');
     } else if (block.kind === 'list') {
       const itemWrap = (item) => parWrap(para, textWrap(text, typstText(item)));
-      for (const item of block.items) {
-        push(`${bodyIndent}${block.ordered ? '+' : '-'} ${itemWrap(item)}`);
-      }
+      block.items.forEach((item, index) => {
+        const anchor = index === 0 ? mark() : '';
+        push(`${bodyIndent}${block.ordered ? '+' : '-'} ${anchor}${itemWrap(item)}`);
+      });
       push('');
     } else if (block.kind === 'table') {
       push(`${bodyIndent}#table(`);
@@ -1004,9 +1040,9 @@ function emitBlocks(push, bodyIndent, entry, computed, ctx) {
       push(`${bodyIndent}  align: left,`);
       block.rows.forEach((row, r) => {
         const cells = row
-          .map((cell) =>
+          .map((cell, c) =>
             r === 0
-              ? `[#text(weight: "bold")[${textWrap(text, typstText(cell))}]]`
+              ? `[#text(weight: "bold")[${c === 0 ? mark() : ''}${textWrap(text, typstText(cell))}]]`
               : `[${textWrap(text, typstText(cell))}]`,
           )
           .join(', ');
@@ -1016,7 +1052,8 @@ function emitBlocks(push, bodyIndent, entry, computed, ctx) {
       push('');
     } else if (block.kind === 'callout' && block.callout_type === 'slide') {
       // 分镜框：标题（无编号）+ 项目符号正文（静态一页一分镜）
-      const label = labelOf('heading', ctx.semantic?.occ ?? block.id);
+      const label = labelOf('heading', entry.occurrence_id);
+      mark(label);
       push(`${bodyIndent}#heading(level: 1, numbering: none)[${textWrap(text, typstText(block.title || '未命名分镜'))}] <${label}>`);
       push('');
       for (const bullet of block.body) {
@@ -1026,7 +1063,7 @@ function emitBlocks(push, bodyIndent, entry, computed, ctx) {
     } else if (block.kind === 'callout') {
       const title = block.title !== '' ? block.title : block.callout_type;
       push(`${bodyIndent}#block(width: 100%, inset: (x: 0.9em, y: 0.6em), radius: 2pt, fill: rgb("#f2f4f7"), stroke: 0.4pt + rgb("#c3c9d1"))[`);
-      push(`${bodyIndent}  #text(size: 9pt, weight: "bold")[${typstText(title)}]`);
+      push(`${bodyIndent}  #text(size: 9pt, weight: "bold")[${mark()}${typstText(title)}]`);
       for (const paragraph of block.body) {
         push(`${bodyIndent}  #v(0.3em)`);
         push(`${bodyIndent}  ${parWrap(para, textWrap(text, typstText(paragraph)))}`);
@@ -1034,17 +1071,19 @@ function emitBlocks(push, bodyIndent, entry, computed, ctx) {
       push(`${bodyIndent}]`);
       push('');
     } else if (block.kind === 'figure') {
-      const label = labelOf('figure', ctx.semantic?.occ ?? block.id);
+      const label = labelOf('figure', entry.occurrence_id);
+      mark(label);
       push(`${bodyIndent}#figure(`);
       push(`${bodyIndent}  placement: auto,`);
-      push(`${bodyIndent}  image(${typstString(block.src)}, width: 100%),`);
+      push(`${bodyIndent}  image(${typstString(ctx.imagePrefix + block.src)}, width: 100%),`);
       push(`${bodyIndent}  caption: [${textWrap(text, typstText(block.caption))}],`);
       push(`${bodyIndent}  numbering: "1",`);
       push(`${bodyIndent}) <${label}>`);
       push('');
     } else if (block.kind === 'equation') {
-      const label = labelOf('equation', ctx.semantic?.occ ?? block.id);
+      const label = labelOf('equation', entry.occurrence_id);
       // 块数学：界定符独占行（同行 $..$ 是行内式；无编号且不受 equation 计数）
+      mark(label);
       push(`${bodyIndent}$
 ${bodyIndent}  ${block.source}
 ${bodyIndent}$ <${label}>`);
@@ -1053,7 +1092,8 @@ ${bodyIndent}$ <${label}>`);
       // 定义类节点不入正文流（脚注在标记处展开；文献在文末汇总）
       push(`${bodyIndent}// consumed: ${block.kind} ${block.occ ?? block.id}`);
     } else if (block.kind === 'thematic_break') {
-      push(`${bodyIndent}#line(length: 100%, stroke: 0.5pt + rgb("#9aa3ad"))`);
+      const anchor = mark();
+      push(`${bodyIndent}${anchor}#line(length: 100%, stroke: 0.5pt + rgb("#9aa3ad"))`);
       push('');
     }
   }

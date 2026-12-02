@@ -27,3 +27,6 @@ export type {
   BookSelection,
   BookTarget,
 } from './parser/book-reading'
+
+// The publication adapter needs the exact source rows consumed by each top-level block.
+export { locateBlockRows } from './parser/source-ranges'

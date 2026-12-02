@@ -217,7 +217,7 @@ node scripts/verify.mjs       # AC-01..AC-07 + S-01..S-07 + P-01..P-08；产物�
 - slides 视图：仅选取 slide 分镜材料（首个分镜之前的内容给 `W_SLIDES_UNPLACED` 后不投影，
   不静默）；lecture 模板的总结分镜显式复用正文首个图/式（`origin=template-reuse`，
   occurrence `#2`）。演示材料必须作者标注；自动摘要/改写不是模板副作用。
-- 只保证块级来源映射（occurrence → Typst 行范围）；字符级与双向预览定位属 085。
+- 单次出版提供 occurrence 到 Typst 行范围。分页预览另提供具体页与块级双向定位。
 - Auto 侧限制（实测，2026-11-14/17/22）：`json.encode`/`decode` 在该构建的 stdlib provider 缺 callee，
   所以 IR 由手写 JSON 序列化生成；`str.len()/sub()` 以 UTF-8 字节为单位，按字符遍历必须自己算宽度
   （中文数字等必须用列表索引而非 `sub`）；`split()` 产物是 DStr，先 `.to(str)` 再取子串；
@@ -242,3 +242,37 @@ node scripts/verify.mjs       # AC-01..AC-07 + S-01..S-07 + P-01..P-08；产物�
   矩阵与输入通道事实（env 仅旧版可用；sys 车道 stdin 仅文本入口形态）交 085 复用。
 - 086（延迟布局）：编号/目录/页码已映射 Typst 内置计数器与 context；Auto 回调 lowered 到
   布局阶段未实现；实际计数器与查询对象按 084 的 occurrence/文档索引形态交接。
+
+
+## 分页预览（PLAN-085）
+
+先按上文准备 `@autodown/engine` 及已验 Auto VM。预览用 Windows 本机浏览器壳，
+以及独立的持久 Typst World。它和单次出版共用正文解析、Auto 模板及 Typst 发射逻辑。
+
+```powershell
+# 从 autodown/prototypes/publishing 运行
+python -m venv "$env:TEMP/autodown-preview-venv"
+$env:PLAN085_PYTHON = "$env:TEMP/autodown-preview-venv/Scripts/python.exe"
+& $env:PLAN085_PYTHON -m pip install --only-binary=:all: -r host/preview-requirements.txt
+node host/preview.mjs --source samples/paper.ad
+```
+
+在浏览器打开终端给出的本机地址。正文、所选模板源码、字号或纸张等字段的编辑各自触发出版版本。
+编辑保存在会话草稿里。文件选择可以替换正文，图片仍相对于启动时 `--source` 所在目录解析。
+通过 `--font-path <目录>`（可重复）、`--doc-styles <JSON>` 或 `--templates <目录>`
+配置本地依赖。外部图片、字体或模板变更后可点「刷新资源」。普通缩放只改变显示尺寸。
+
+点页面的绿色锚点可选中正文或模板来源。正在编辑的内容与页面版本不同时，点锚点会打开只读来源快照。
+在正文或模板中选中块后点「定位到页」，多次出现会列为单独的 occurrence。页面文本开关提供
+可选择和复制的 PDF 文本抽取。跨页块按实际可定位的锚点打开，字符坐标及图像内编辑属于后续范围。
+
+界面同时显示当前请求版本和最后成功的页面版本。当前请求成功后才启用 PDF 导出，
+下载的是生成当前页面的 PDF。关闭会话会释放排版进程和临时文件，重新打开从磁盘正文开始。
+
+```powershell
+# 固定依赖准备完成后，从本目录运行会话和来源映射用例
+node --test --test-concurrency=1 scripts/test-preview.mjs
+```
+
+现有 Auto 模板按 PLAN-084 显式使用旧版 VM。ACE AV + AGE/Iced 的图像点击坐标缺口及
+复验条件、预览协议和缓存语义见 [出版规范 §22–25](../../../docs/specs/publishing.md#22-分页预览会话与版本plan-085)。

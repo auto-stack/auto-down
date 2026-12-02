@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoDown 分页预览</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="preview.css">
+  <script type="module" src="preview.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>AutoDown <span>分页预览</span></h1>
+    <div id="revision" role="status">正在打开会话</div>
+    <button id="close" type="button">关闭会话</button>
+    <button id="export" type="button" class="primary" disabled>导出 PDF</button>
+  </header>
+  <main>
+    <section class="editor" aria-label="出版输入">
+      <div class="toolbar">
+        <label class="file-button">打开正文<input id="open" type="file" accept=".ad"></label>
+        <span id="filename"></span>
+        <button id="refresh" type="button">刷新资源</button>
+      </div>
+      <details class="settings" open>
+        <summary>模板与参数</summary>
+        <div class="fields">
+          <label>模板<select id="template"></select></label>
+          <label>纸张<select id="paper"><option value="">模板默认</option><option>a4</option><option>a5</option><option>iso-b5</option><option>us-letter</option><option>16:9</option></select></label>
+          <label>字号<input id="fontSize" placeholder="例如 12pt"></label>
+          <label>栏数<select id="columns"><option value="">模板默认</option><option>1</option><option>2</option><option>3</option></select></label>
+          <label>边距<input id="margin" placeholder="例如 20mm"></label>
+          <label>页眉<input id="headerText"></label>
+        </div>
+      </details>
+      <div class="editor-body">
+        <div class="toolbar">
+          <button id="source-tab" aria-pressed="true" type="button">正文</button>
+          <button id="template-tab" aria-pressed="false" type="button">模板源码</button>
+          <button id="locate" type="button" disabled>定位到页</button>
+        </div>
+        <textarea id="source" aria-label="AutoDown 正文" spellcheck="false"></textarea>
+        <textarea id="template-code" aria-label="Auto 模板源码" spellcheck="false" hidden></textarea>
+      </div>
+      <div id="origins" class="origins" aria-live="polite"></div>
+      <details id="diagnostics" class="readout">
+        <summary>诊断</summary>
+        <ul id="messages"></ul>
+      </details>
+      <details class="readout">
+        <summary>样式与耗时</summary>
+        <pre id="inspect"></pre>
+      </details>
+    </section>
+    <section class="reader" aria-label="已排版页面">
+      <div class="toolbar reader-toolbar">
+        <button id="before" type="button" aria-label="上一页">上一页</button>
+        <output id="page-summary">—</output>
+        <button id="next" type="button" aria-label="下一页">下一页</button>
+        <label>缩放<select id="zoom"><option value="0.65">65%</option><option value="0.85" selected>85%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label>
+        <button id="text-toggle" type="button" aria-pressed="false">页面文本</button>
+      </div>
+      <div class="pages" id="pages" tabindex="0" aria-label="页面滚动区"></div>
+    </section>
+  </main>
+  <dialog id="snapshot">
+    <form method="dialog"><button type="submit">关闭来源快照</button></form>
+    <p id="snapshot-label"></p>
+    <textarea id="snapshot-text" readonly aria-label="版本绑定的来源快照" spellcheck="false"></textarea>
+  </dialog>
+</body>
+</html>

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Run exactly one independently bounded acceptance case against prepared tools.
 import { execFile, spawn } from 'node:child_process';
-import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { computeStamp, pkgRoot } from '../../../packages/engine/scripts/dist-stamp-lib.mjs';
 import { CASES, PROTOTYPE } from './layout-086-cases.mjs';
+import { assertPreparedChecker } from './layout-checker-preparation.mjs';
 
 const entered = 0; // performance.now() is relative to Node process start
 const HARD_MS = 10_000;
@@ -32,6 +34,11 @@ async function preparedEnv() {
   if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) {
     throw new Error('PLAN086_SCRATCH must be outside the worktree');
   }
+  const stamp = await readFile(path.join(pkgRoot, 'dist', '.dist-stamp'), 'utf8').catch(() => '');
+  if (!stamp || stamp.trim() !== await computeStamp()) {
+    throw new Error('engine parser missing or stale; prepare it with pnpm --filter @autodown/engine build');
+  }
+  assertPreparedChecker(paths.PLAN086_LAYOUT_CHECKER);
   return paths;
 }
 

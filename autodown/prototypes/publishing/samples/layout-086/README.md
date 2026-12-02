@@ -4,13 +4,13 @@ Run from the publishing prototype on Windows **after** preparing the tools. No c
 
 | Environment | Prepared dependency |
 | --- | --- |
-| `PLAN086_LAYOUT_CHECKER` | Absolute path to the bridge's `autodown-layout-checker` executable. |
+| `PLAN086_LAYOUT_CHECKER` | Absolute path to the bridge executable from `node scripts/prepare-layout-checker.mjs`; retain its adjacent `.prepared.json` and the preparation directory. |
 | `PLAN082_TYPST` | Absolute path to Typst CLI 0.15.1. |
 | `PLAN085_PYTHON` | Absolute path to the preview Python environment with Typst 0.15.2, pypdfium2, and Pillow available. |
 | `PLAN086_SCRATCH` | Existing absolute scratch directory outside the worktree. |
 | `PLAN082_AUTO` | Auto VM executable, if not already on `PATH`. |
 
-The AutoDown engine parser module must already be available to the host. The Windows runner enforces a case work deadline at 8.5 seconds using `taskkill /T /F`, leaving time for cleanup; a result beyond 10 seconds is a failure. Its JSON summary records setup, case (including tool checks), cleanup, and total time in milliseconds. Measure the complete command externally when recording acceptance evidence. `--list` only enumerates cases; pass exactly one case ID per invocation.
+The AutoDown engine parser module and its current `dist/.dist-stamp` must already be available. Before starting a case, the runner checks that stamp and the checker preparation receipt against the current sources and artifacts. A missing or stale prerequisite reports `E_PLAN086_PREPARE`; rerun the explicit preparation, not the test. The Windows runner enforces a case work deadline at 8.5 seconds using `taskkill /T /F`, leaving time for cleanup; a result beyond 10 seconds is a failure. Its JSON summary records setup, case (including tool checks), cleanup, and total time in milliseconds. Measure the complete command externally when recording acceptance evidence. `--list` only enumerates cases; pass exactly one case ID per invocation.
 
 ```powershell
 node scripts/test-layout.mjs --list

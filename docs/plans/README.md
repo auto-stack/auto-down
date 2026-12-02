@@ -5,7 +5,9 @@
 
 > 2026-11-20：084–086 修订为 r2，采用 ACE/AGE 新版优先、具名缺口可回退的路线。
 
-> 2026-11-22：084 已交付（归档于 [archived/084-publication-templates-semantics.md](archived/084-publication-templates-semantics.md)）——五类模板/occurrence 与引用作用域/标准节点/资源清单；ACE AV 与新版 A2R 对模板形态的具名缺口按 §2.1 在显式旧版路径（`--auto-engine legacy`）交付，复验条件见 [publishing 规范](../specs/publishing.md) §20。085/086 为实施草案。
+> 2026-11-22：084 已交付（归档于 [archived/084-publication-templates-semantics.md](archived/084-publication-templates-semantics.md)）——五类模板/occurrence 与引用作用域/标准节点/资源清单；ACE AV 与新版 A2R 对模板形态的具名缺口按 §2.1 在显式旧版路径（`--auto-engine legacy`）交付，复验条件见 [publishing 规范](../specs/publishing.md) §20。当时 085/086 为实施草案。
+
+> 2026-12-02：085 已交付，规范见 [出版规范](../specs/publishing.md) §22–§25。086 可接入已交付的预览版本和定位协议。
 
 ## 计划与依赖
 
@@ -14,7 +16,7 @@
 | [082 普通 Auto 模板与 Typst 原型](archived/082-auto-template-typst-prototype.md)（已交付） | Auto 实际求值、内容/出版 IR、两种 PDF、可复现运行入口 | 无新计划；依赖现有工具与解析器 | P0 + P1 |
 | [083 文档样式与呈现规则](archived/083-document-style-render-rules.md)（已交付） | 结构化样式、作用域、选择器、自定义呈现、来源检查 | 082（已满足） | 已交付 2026-11-17；样式系统/呈现规则/inspect 为 084–086 基础 |
 | [084 多形态模板与文档语义](archived/084-publication-templates-semantics.md)（已交付） | 五类输出、编号、引用、脚注、公式/资源边界 | 082、083（已满足） | 已交付 2026-11-22：publication-ir-v2/doc-wire v2、occurrence 与引用作用域、资源清单、执行端矩阵（AV/A2R 具名缺口与复验条件见规范 §20） |
-| [085 实时分页预览与定位](085-live-pagination-preview-source-map.md) | revision、更新调度、预览/导出一致、双向定位 | 082、083 已满足 | P2。Typst 会话与定位可先做，预览优先验新版 AGE/AutoUI |
+| [085 实时分页预览与定位](archived/085-live-pagination-preview-source-map.md)（已交付） | revision、更新调度、同版本 PDF、块级双向定位 | 082、083 已满足 | 2026-12-02 交付。持久 Typst 会话及 Web 预览壳。新版原生复验条件见出版规范 §25。 |
 | [086 延迟布局与上下文表达](086-deferred-layout-context.md) | 普通 Auto 回调支持集、测量、查询、计数器与能力诊断 | 083、084 | P3 布局部分 |
 
 **先启动 084 的真实模板验证，同时可用 083 样例推进 085 的会话、revision 与来源定位。** 084 把执行端结果交给 085。085 在新版 Windows 直连预览上优先验证，RQ 与新版 A2R GUI 按需要演进。086 的功能验收在 084 交付后可从 CLI 开始，交互联验消费 085。

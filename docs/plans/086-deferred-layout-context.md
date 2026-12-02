@@ -17,7 +17,7 @@ affects: [auto-down]
 
 # [PLAN-086] 普通 Auto 延迟布局回调、测量与上下文查询
 
-> 依据：[Design 10](../designs/10-autodown-publishing.md) §9–10、§14 的 P3 布局部分。硬前置为 [083](archived/083-document-style-render-rules.md)（已交）与 [084](084-publication-templates-semantics.md) 的交付。[085](085-live-pagination-preview-source-map.md) 供交互集成。状态为 drafting。
+> 依据：[Design 10](../designs/10-autodown-publishing.md) §9–10、§14 的 P3 布局部分。硬前置为 [083](archived/083-document-style-render-rules.md)（已交）与 [084](archived/084-publication-templates-semantics.md) 的交付。[085](archived/085-live-pagination-preview-source-map.md) 供交互集成。状态为 drafting。
 
 ## 0. 变更摘要
 

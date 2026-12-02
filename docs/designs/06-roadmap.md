@@ -135,9 +135,9 @@ P0–P3 为原型阶段标识。先用原型评估输出效果、书写简洁度
 | --- | --- | --- |
 | [082](../plans/archived/082-auto-template-typst-prototype.md)（已交付） | 普通 Auto 模板与两种 Typst PDF 的最小原型 | 现有工具与解析器 |
 | [083](../plans/archived/083-document-style-render-rules.md)（已交付） | 结构化样式、作用域与呈现规则 | 082 已满足 |
-| [084](../plans/084-publication-templates-semantics.md) | 五类模板、编号引用与资源语义 | 082、083 |
-| [085](../plans/085-live-pagination-preview-source-map.md) | 实时分页预览、版本隔离与定位 | 082、083 |
+| [084](../plans/archived/084-publication-templates-semantics.md) | 五类模板、编号引用与资源语义 | 082、083 |
+| [085](../plans/archived/085-live-pagination-preview-source-map.md) | 实时分页预览、版本隔离与定位 | 082、083 |
 | [086](../plans/086-deferred-layout-context.md) | 延迟布局回调、测量与查询 | 083、084 |
 
-下一步并行推进 084 的真实模板验证和 085 的会话与定位。086 接续 084 的文档语义，可独立于预览先完成 CLI 验收。
+084 和 085 已交付。086 接续文档语义、定位和同版本导出协议，可先用 CLI 验证延迟布局。
 

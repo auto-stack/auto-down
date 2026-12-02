@@ -423,6 +423,11 @@ T-04 的直接对照：重排 Alpha/Beta 后真实页位置 `[2,3] → [3,2]`，
 
 - `archived`：在实际 `master` 使用 `git mv`，frontmatter `status: archived`、`completion_kind: delivered`；T-00…06 为 7/7，14 个归档内文件链接已解析，计划索引与路线图两处入口指向本归档，canonical blob 原样，暂存与工作区 diff check 通过（退出 0，323.919 ms，只有 CRLF 转换提示）。提交文档收尾后，再清理专属工作树、分支和工件；此检查点不声称清理已完成。
 
+- `cleaned`：在干净 `master` 的归档提交 `c77fe87e1a8fb6cb65c7ba5d980cc08c464fb41e` 上核对候选仍为已落地的 `83ce16f…`、工作树 clean 且无未合入提交。立即运行 `wt-guard.ps1`（无 reparse point），非强制 `git worktree remove`、`git branch -d plan-086-dev`，仅移除空的 `down-086` 组；退出 0，8,051.492 ms，17:25:24.793 +08:00。登记和磁盘上的该工作树、组及分支均已消失；未触及其他工作树。
+- 已折叠证据后，重新解析绝对路径并通过 `wt-guard`，仅将 `D:/autostack/plan-artifacts/plan-086/auto-down`（8,438 文件、3,594,795,726 B）送入 Windows 回收站，退出 0，1,149.402 ms，17:25:46.876 +08:00。原路径不存在，无本 Plan 工件 hold；同号 `auto-os` 子目录和 hold 原样保留。`artifact-retention/v2` 回读本条目 `deleted-at-merge`，唯一 records/merge_closeouts 收据绑定归档提交及清理前归档 SHA-256 `1cebd816ef844d339acff07a4b8f4a29f7e14026a3188970b0fca36985c4645d`。
+- 发布面检查：审核增量只涉及出版原型及其规范，未修改生产应用或发布包；用于回放的主检出 parser 已核对 freshness，不是发布产物。无 release/package 构建、部署、服务重启、推送或全量批回归。
+- stage: goal | plan_id: PLAN-086 | plan_revision: r2 | from: merge | to: done | status: archived | outcome: pass | commit: `83ce16f8482dcfe04217067504b4b09dde9b4197` | archive_commit: `c77fe87e1a8fb6cb65c7ba5d980cc08c464fb41e` | next: done
+
 ## 10. 阻断与恢复
 
 2026-12-02 16:34:20 +08:00：共享 AutoLang 检出在途，`ace-core` 有未合并输入且 checker 准备凭证拒绝；详见 §9 第 12 轮。16:39:04 +08:00，未合并状态解除，但实际输入已变化。复查发现准备凭证未包含包外编译输入，不能用原候选重新签发通过结论；按 §9 第 13 轮转入限定修复。未经版本绑定终审 pass 不得快进、归档或清理。

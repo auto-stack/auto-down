@@ -1,21 +1,22 @@
 # 出版原型合同（PLAN-082 / PLAN-083 / PLAN-084 / publication-prototype-v2）
 
 > 状态：原型交付（082：2026-11-14；083 样式与呈现规则：2026-11-17；084 五类模板与
-> 编号/引用/脚注/公式/资源语义：2026-11-22）。本文件记录**已交付的原型合同与边界**，
+> 编号/引用/脚注/公式/资源语义：2026-11-22；085 分页预览与块级定位：2026-12-02）。本文件记录**已交付的原型合同与边界**，
 > 不是最终产品规范；目标设计见 [Design 10](../designs/10-autodown-publishing.md)，
 > 分页预览、版本隔离和块级定位见 §22–25。延迟布局由 PLAN-086 承接。
 
 ## 1. 范围
 
-已交付一条可运行的最小闭环：`.ad` 正文 → 现有 engine parser → doc-wire v1 → 普通 Auto 模板求值
+已交付一条可运行的最小闭环：`.ad` 正文 → 现有 engine parser → doc-wire v2（兼容 v1）→ 普通 Auto 模板求值
 → 版本化出版 IR → Typst 源与来源映射 → 固定版本 Typst CLI → PDF。入口在
 `autodown/prototypes/publishing/`（实验目录，不是新的 engine 出口）。
 
 084 已交付（见 §17–§21）：五类输出形态（academic / office_book / press_book / news /
 lecture）、视图（article/book/newspaper/slides）、occurrence 与文档索引、引用/脚注/
-文献/公式/图片节点、资源清单与执行端矩阵。仍不包含：行内普通标记（加粗/斜体/行内
-代码）保真（压平 + 诊断）、实时预览与字符级定位、Auto 回调下沉到布局阶段——属 085–086。
-（083 已交付样式作用域/选择器/呈现规则，见 §11–§16。）
+文献/公式/图片节点、资源清单与执行端矩阵。085 交付实时分页预览、版本隔离、块级
+双向定位和同版本 PDF 导出（§22–§25）。行内普通标记（加粗、斜体、行内代码）压平并诊断。
+字符级定位由后续编辑面承接，Auto 布局回调由 PLAN-086 承接。
+（083 已交付样式作用域、选择器及呈现规则，见 §11–§16。）
 
 ## 2. 入口
 
@@ -23,6 +24,7 @@ lecture）、视图（article/book/newspaper/slides）、occurrence 与文档索
 | --- | --- |
 | `node host/publish.mjs --source <ad> --template <academic\|office_book\|press_book\|news\|lecture> --out <dir>` | 一次出版运行；参数 `--view/--font-size/--columns/--paper/--margin/--header-text/--auto-engine` |
 | `node host/stitch-entry.mjs --mode a2r --out <entry.at>` | 多模块模板缝合为单文件薄入口（A2R 执行端适配，见 §20） |
+| `node host/preview.mjs --source <ad>` | 启动分页预览会话，依赖和能力见 §22–§25 |
 | `node scripts/verify.mjs` | AC-01..AC-07 + S-01..S-07 + P-01..P-08 验收，产物 `out/verify/report.json` |
 | `node scripts/fetch-typst.mjs` | 准备固定版本 Typst CLI（0.15.1，sha256 校验；失败退回 `cargo install`） |
 
@@ -154,13 +156,13 @@ README/字体/冷热计时。历史测试数字不外推。
 
 ## 10. 与目标设计的差额
 
-| 设计能力 | 原型现状（084 后） |
+| 设计能力 | 原型现状（085 后） |
 | --- | --- |
 | Content 一等值与行内组合 | 块级模型 + 行内语义段（ref/cite/footnote/math/图片）；普通 mark 压平 + 诊断 |
 | 样式作用域/选择器/呈现规则 | 已交付（083 §11–§16）；显式属性按 occurrence 展开 |
 | 五类输出形态 | 已交付五模板（§21）；“办公”不宣称 DOCX、“演示”不宣称 PPTX |
 | 引用/脚注/文献/公式/图片 | 已交付标准节点（§18）；TeX dialect 具名拒绝 |
-| 实时预览、revision、双向定位 | 无；occurrence 级来源映射（085 承接） |
+| 实时预览、revision、双向定位 | 会话版本隔离、同版本导出及块级双向定位（§22–§25） |
 | 延迟布局与 Auto 回调 | 只用 Typst 内置 `context`/计数器（页码、目录、图表式编号），无 LayoutExpr |
 | 可编辑 Office 格式 | 无（PDF 输出，边界显式声明） |
 
@@ -219,7 +221,7 @@ v1 继承语义：块级扁平模型中 inherit=1 的文本属性经**作用域�
 `computed[]`：每 occurrence 的最终 text/para/doc + 每属性**采用链**
 （`sources[]`：prop/layer/origin/rule/scope/order，升序，末位生效）。
 宿主产出 `style-inspect.json`（`style-inspect-v1`）：occurrence 的 props
-（值 + 链 + backend supported/unsupported）、能力表、呈现诊断——UI 面板消费由 085 接续。
+（值 + 链 + backend supported/unsupported）、能力表和呈现诊断，供 PLAN-085 的样式检查区读取。
 
 ## 12. 呈现规则（PLAN-083 / render-v1）
 

@@ -9,6 +9,12 @@ export const checkerSource = fileURLToPath(new URL('../layout-checker/', import.
 export const receiptPath = (bin) => bin + '.prepared.json';
 export const sha256File = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const platform = `${process.platform}/${process.arch}`;
+const receiptVersion = 2;
+// ACE embeds grammar and standard-library files from outside the Cargo path
+// packages. Cargo also reads workspace manifests for dependency inheritance;
+// its consumer lockfile alone does not identify those source inputs.
+const aceSourceTrees = ['experimental/ace/grammars', 'stdlib/ace'];
+const aceWorkspaceManifests = ['Cargo.toml', 'experimental/ace/Cargo.toml'];
 
 function treeDigest(root) {
   const hash = createHash('sha256');
@@ -41,13 +47,15 @@ export function checkerInputs(aceCheckout, packages) {
           relative.split(/[\\/]/u).includes('..')) throw new Error('invalid AutoLang package path');
       return [relative, treeDigest(path.join(aceCheckout, relative))];
     }),
+    aceEmbedded: aceSourceTrees.map((relative) => [relative, treeDigest(path.join(aceCheckout, relative))]),
+    aceWorkspace: aceWorkspaceManifests.map((relative) => [relative, sha256File(path.join(aceCheckout, relative))]),
   };
 }
 
 export function makeReceipt(bin, { aceCheckout, packages, inputs, cargo, rustc, host, features }) {
   const buildDir = path.resolve(path.dirname(bin), '../..');
   return {
-    version: 1, platform, profile: 'dev', cargo, rustc, host, features, aceCheckout, packages, inputs,
+    version: receiptVersion, platform, profile: 'dev', cargo, rustc, host, features, aceCheckout, packages, inputs,
     manifest: sha256File(path.join(buildDir, 'Cargo.toml')),
     lock: sha256File(path.join(buildDir, 'Cargo.lock')),
     binary: sha256File(bin),
@@ -58,7 +66,7 @@ export function assertPreparedChecker(bin) {
   try {
     const receipt = JSON.parse(readFileSync(receiptPath(bin), 'utf8'));
     const { aceCheckout, packages, cargo, rustc, host, features } = receipt;
-    if (receipt.version !== 1 || receipt.platform !== platform || receipt.profile !== 'dev' ||
+    if (receipt.version !== receiptVersion || receipt.platform !== platform || receipt.profile !== 'dev' ||
         !cargo || !rustc || !host || !Array.isArray(features)) throw new Error('invalid build identity');
     const actual = makeReceipt(bin, { aceCheckout, packages, cargo, rustc, host, features,
       inputs: checkerInputs(aceCheckout, packages) });

@@ -83,6 +83,7 @@ type DocBlock {
     label str
     key str
     segments []InlineSeg
+    source_index int
 }
 
 fn empty_segments() []InlineSeg {
@@ -92,7 +93,7 @@ fn empty_segments() []InlineSeg {
 
 // 块构造（各字段按 kind 只填相关项）
 fn db(kind str, id str) DocBlock {
-    return DocBlock(id, kind, 0, 0, [], 0, [], "", "", [], "", "", "", "", "", "", "", empty_segments())
+    return DocBlock(id, kind, 0, 0, [], 0, [], "", "", [], "", "", "", "", "", "", "", empty_segments(), -1)
 }
 
 fn db_heading(id str, level int, text str) DocBlock {
@@ -228,10 +229,11 @@ type PubBlock {
     key str
     segments []InlineSeg
     occ str
+    source_index int
 }
 
 fn pb(kind str, id str, origin str) PubBlock {
-    return PubBlock(id, kind, origin, 0, 0, [], 0, [], "", "", [], "", "", "", "", "", "", "", empty_segments(), "")
+    return PubBlock(id, kind, origin, 0, 0, [], 0, [], "", "", [], "", "", "", "", "", "", "", empty_segments(), "", -1)
 }
 
 // 深拷贝（记录为引用语义：渲染/复用必须经拷贝构造，不得原地改写内容块）
@@ -254,6 +256,7 @@ fn pub_copy(b PubBlock) PubBlock {
     out.key = b.key
     out.segments = b.segments
     out.occ = b.occ
+    out.source_index = b.source_index
     return out
 }
 
@@ -680,7 +683,13 @@ fn parse_doc(wire str) DocParse {
             }
         }
     }
-    return dp_ok(Doc(DocMeta(title, authors, abstract, lang, source), blocks))
+    var ordered []DocBlock = []
+    for parsed in blocks {
+        var block = parsed
+        block.source_index = ordered.len()
+        ordered.push(block)
+    }
+    return dp_ok(Doc(DocMeta(title, authors, abstract, lang, source), ordered))
 }
 
 // ---------------------------------------------------------------------------
@@ -1045,6 +1054,7 @@ fn validate_refs(content []PubBlock) RefCheck {
 
 fn to_pub(b DocBlock) PubBlock {
     var out = pb(b.kind, b.id, "source")
+    out.source_index = b.source_index
     out.level = b.level
     out.ordered = b.ordered
     out.items = b.items
@@ -1161,6 +1171,9 @@ fn jsegs(segs []InlineSeg) str {
 
 fn jblock(b PubBlock) str {
     var s = "{\"id\":" + jstr(b.id) + ",\"kind\":" + jstr(b.kind) + ",\"origin\":" + jstr(b.origin) + ",\"occ\":" + jstr(b.occ)
+    if b.source_index >= 0 {
+        s = s + ",\"source_index\":" + b.source_index.to(str)
+    }
     if b.kind == "heading" {
         s = s + ",\"level\":" + b.level.to(str) + ",\"text\":" + jstr(b.text)
     } else if b.kind == "paragraph" {

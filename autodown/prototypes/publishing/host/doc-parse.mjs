@@ -261,7 +261,6 @@ export async function parseSourceText(absPath, text, { locate = false } = {}) {
 
   const root = parseBlocks(body, true);
   const blocks = [];
-  const ranges = new Map();
   const originByBlock = new Map();
   const bodyRows = locate ? parser.locateBlockRows(body) : [];
   const offsets = locate ? lineOffsets(text) : [];
@@ -271,18 +270,14 @@ export async function parseSourceText(absPath, text, { locate = false } = {}) {
   const unsupported = [];
   const kindName = (kind) => BlockType[kind] ?? `Unknown(${kind})`;
 
-  function addBlock(block, sourceId = block.id) {
-    blocks.push(block);
-    if (locate) originByBlock.set(block, ranges.get(sourceId));
-  }
-
   for (const [index, node] of (root.children ?? []).entries()) {
     const id = node.id;
-    if (locate) {
-      const rows = bodyRows[index];
-      const range = sourceRange(text, offsets, firstBodyRow + rows.start, firstBodyRow + rows.end);
-      ranges.set(id, range);
-    }
+    const rows = bodyRows[index];
+    const range = locate ? sourceRange(text, offsets, firstBodyRow + rows.start, firstBodyRow + rows.end) : null;
+    const addBlock = (block) => {
+      blocks.push(block);
+      if (range) originByBlock.set(block, range);
+    };
     const kind = kindName(node.kind);
     if (kind === 'Heading') {
       const level = Number(attrValue(node, 'level', 1)) || 1;
@@ -441,7 +436,7 @@ export async function parseSourceText(absPath, text, { locate = false } = {}) {
             error.details = { node_id: id, line: line.slice(0, 120) };
             throw error;
           }
-          addBlock({ id: `${id}-${m[1]}`, kind: 'bib_entry', key: m[1], text: m[2] }, id);
+          addBlock({ id: `${id}-${m[1]}`, kind: 'bib_entry', key: m[1], text: m[2] });
         }
         continue;
       }
@@ -499,15 +494,9 @@ export async function parseSourceText(absPath, text, { locate = false } = {}) {
     anchored.push(block);
   }
 
-  const origins = new Map();
-  if (locate) for (const block of anchored) {
-    const positions = origins.get(block.id) ?? [];
-    positions.push(originByBlock.get(block));
-    origins.set(block.id, positions);
-  }
   return {
     blocks: anchored,
-    ...(locate && { origins }),
+    ...(locate && { origins: anchored.map((block) => originByBlock.get(block)) }),
     meta: {
       title: fm.title ?? '',
       authors: fm.authors ?? [],

@@ -8,7 +8,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,7 +19,10 @@ import { locateTypst, typstCompile, PINNED_TYPST_VERSION } from '../host/typst.m
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROTO = path.resolve(HERE, '..');
 const REPO = path.resolve(PROTO, '../../..');
-const OUT = path.join(PROTO, 'out', 'verify');
+const scratch = process.env.PLAN082_VERIFY_SCRATCH;
+const OUT = scratch
+  ? mkdtempSync(path.join(path.resolve(scratch), 'publishing-verify-'))
+  : path.join(PROTO, 'out', 'verify');
 const AUTO = process.env.PLAN082_AUTO || 'auto';
 
 const checks = [];
@@ -184,8 +187,10 @@ function syntheticPublication(text) {
 }
 
 async function main() {
-  rmSync(OUT, { recursive: true, force: true });
-  mkdirSync(OUT, { recursive: true });
+  if (!scratch) {
+    rmSync(OUT, { recursive: true, force: true });
+    mkdirSync(OUT, { recursive: true });
+  }
 
   const autoVersion = run(AUTO, ['--version']);
   const typstBin = locateTypst(PROTO);

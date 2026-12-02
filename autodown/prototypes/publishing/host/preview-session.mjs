@@ -155,7 +155,9 @@ async function fontInputs(extra) {
       : ['/usr/share/fonts', '/usr/local/share/fonts', path.join(os.homedir(), '.local/share/fonts'), path.join(os.homedir(), '.fonts')];
   const explicit = [...new Set(extra.map((item) => path.resolve(item)))];
   const entries = [];
-  async function collect(root, custom) {
+  const snapshots = [];
+  async function collect(root, slot) {
+    const custom = slot !== undefined;
     let files;
     try {
       const info = await lstat(root);
@@ -169,16 +171,19 @@ async function fontInputs(extra) {
     }
     const names = files?.filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name)) ?? [root];
     for (const file of names.filter((name) => /\.(?:ttf|ttc|otf|otc)$/i.test(name)).sort()) {
-      if (custom) entries.push({ path: file, sha256: digest(await readFile(file)) });
-      else {
+      if (custom) {
+        const bytes = await readFile(file);
+        entries.push({ path: file, sha256: digest(bytes) });
+        snapshots.push({ slot, file, bytes });
+      } else {
         const info = await stat(file);
         entries.push({ path: file, bytes: info.size, mtime: info.mtimeMs });
       }
     }
   }
-  for (const dir of system) await collect(dir, false);
-  for (const dir of explicit) await collect(dir, true);
-  return { paths: explicit, entries, key: keyOf(entries) };
+  for (const dir of system) await collect(dir);
+  for (const [slot, dir] of explicit.entries()) await collect(dir, slot);
+  return { snapshots, entries, key: keyOf(entries), customKey: keyOf(entries.filter((item) => item.sha256)) };
 }
 
 async function imageInputs(pub, sourcePath) {
@@ -224,12 +229,6 @@ function templateOrigin(file, text, needle) {
 function makeMap(publication, doc, sourcePath, files, templateRoot, anchors, positions, pages) {
   const blocks = new Map(publication.content.map((b) => [b.occ, b]));
   const presentation = new Map(publication.presentation.map((p) => [p.occurrence_id, p]));
-  const counts = new Map();
-  const sources = new Map(publication.content.filter((b) => b.origin === 'source').map((block) => {
-    const index = counts.get(block.id) ?? 0;
-    counts.set(block.id, index + 1);
-    return [block.occ, doc.origins.get(block.id)?.[index]];
-  }));
   const byKey = new Map(anchors.map((anchor) => [anchor.key, anchor]));
   const placements = new Map();
   return positions.map(({ key, at }) => {
@@ -244,7 +243,11 @@ function makeMap(publication, doc, sourcePath, files, templateRoot, anchors, pos
     if (!block || !page || !Number.isFinite(x) || !Number.isFinite(y)) {
       throw errorWith('E_SOURCE_MAP', 'Invalid Typst position for anchor ' + key);
     }
-    const range = sources.get(block.occ) ?? doc.origins.get(block.id)?.[0];
+    const range = doc.origins[block.source_index];
+    if ((block.origin === 'source' || block.origin === 'template-reuse') &&
+        (!range || doc.blocks[block.source_index].id !== block.id)) {
+      throw errorWith('E_SOURCE_MAP', 'Publication did not preserve the input index for ' + block.occ);
+    }
     const entry = presentation.get(block.occ);
     const module = publication.template + '.at';
     const origin = block.origin === 'template' || !range
@@ -273,6 +276,7 @@ export class PreviewSession {
     this.parser = new LastValue();
     this.auto = new LastValue();
     this.autoTool = new LastValue();
+    this.fontSnapshots = new Map();
     this.emitter = new LastValue();
     this.worker = new LayoutWorker(root, options.python ?? process.env.PLAN085_PYTHON ?? 'python');
     this.tail = Promise.resolve();
@@ -384,9 +388,10 @@ export class PreviewSession {
         await writeFile(location, data);
       }
       await writeFile(path.join(this.root, 'publication.typ'), emitted.typ);
+      const fontPaths = await this.snapshotFonts(fonts);
       signal.throwIfAborted();
       layout = await this.worker.send('layout', {
-        revision, fontPaths: fonts.paths, fontKey: fonts.key, requestedFonts: manifest.requestedFonts,
+        revision, fontPaths, fontKey: fonts.key, requestedFonts: manifest.requestedFonts,
       });
     }
 
@@ -415,6 +420,22 @@ export class PreviewSession {
       if (!reuse) await this.worker.send('release', { revision }).catch(() => {});
       throw error;
     }
+  }
+
+  async snapshotFonts(fonts) {
+    if (this.fontSnapshots.has(fonts.customKey)) return this.fontSnapshots.get(fonts.customKey);
+    const directories = new Map();
+    for (const [index, { slot, file, bytes }] of fonts.snapshots.entries()) {
+      const directory = path.join(this.root, 'fonts', fonts.customKey, String(slot));
+      if (!directories.has(slot)) {
+        await mkdir(directory, { recursive: true });
+        directories.set(slot, directory);
+      }
+      await writeFile(path.join(directory, index + '-' + path.basename(file)), bytes);
+    }
+    const snapshot = [...directories.values()];
+    this.fontSnapshots.set(fonts.customKey, snapshot);
+    return snapshot;
   }
 
   state() {

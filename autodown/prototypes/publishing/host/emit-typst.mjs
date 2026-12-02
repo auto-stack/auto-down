@@ -271,6 +271,9 @@ export function validatePublication(pub) {
     if (!block || typeof block !== 'object') fail(at, 'block must be an object');
     needString(`${at}.id`, block.id, { allowEmpty: false });
     needString(`${at}.occ`, block.occ, { allowEmpty: false });
+    if (block.source_index !== undefined && (!Number.isSafeInteger(block.source_index) || block.source_index < 0)) {
+      fail(`${at}.source_index`, 'expected a non-negative input position');
+    }
     if (occs.has(block.occ)) fail(`${at}.occ`, `duplicate occurrence ${block.occ}`);
     occs.add(block.occ);
     if (!KINDS.has(block.kind)) fail(`${at}.kind`, `unsupported block kind ${JSON.stringify(block.kind)}`);

@@ -93,9 +93,9 @@ test('V-02 raw UTF-8 and editor UTF-16 address the same CRLF block', async () =>
   const table = '| H |\r\n| - |\r\n| D |\r\n{cols:[40]}';
   const source = ['---\r\ntitle: 字 😀\r\n---', paragraph, 'Same paragraph ^same', table].join('\r\n\r\n');
   const doc = await parseSourceText('test.ad', source, { locate: true });
-  assert.equal(doc.origins.get('same').length, 2);
+  assert.deepEqual(doc.blocks.slice(0, 2).map((block) => block.id), ['same', 'same']);
   const expected = [paragraph, 'Same paragraph ^same', table];
-  const ranges = [...doc.origins.get('same'), doc.origins.get(doc.blocks.at(-1).id)[0]];
+  const ranges = doc.origins;
   assert.deepEqual(ranges.map(({ start, end }) => source.slice(start.utf16, end.utf16)), expected);
   assert.deepEqual(ranges.map(({ start, end }) => Buffer.from(source).subarray(start.utf8, end.utf8).toString()), expected);
   assert.ok(ranges[0].start.utf8 > ranges[0].start.utf16);
@@ -188,10 +188,7 @@ test('V-07 image change invalidates layout while parse and Auto stay warm', asyn
 });
 
 test('V-08 changing font bytes rebuilds Font World independently of Auto', async () => {
-  const fonts = process.platform === 'win32'
-    ? ['arial.ttf', 'calibri.ttf'].map((file) => path.join(process.env.WINDIR, 'Fonts', file))
-    : (process.env.PLAN085_TEST_FONTS ?? '').split(path.delimiter).filter(Boolean);
-  assert.equal(fonts.length, 2, 'Provide two distinct test fonts in PLAN085_TEST_FONTS');
+  const fonts = fontFixtures();
   await withFixture(async (options) => {
     const folder = path.join(options.scratch, 'fonts');
     const file = path.join(folder, 'local.ttf');
@@ -269,5 +266,61 @@ test('V-11 closing during a revision reaps its renderer and rejects new drafts',
     assert.equal(exit, 0);
     await assert.rejects(access(session.root), { code: 'ENOENT' });
     assert.throws(() => session.submit({ source: baseSource, template: 'academic' }), { code: 'E_PREVIEW_CLOSED' });
+  });
+});
+
+function fontFixtures() {
+  const fonts = process.platform === 'win32'
+    ? ['arial.ttf', 'calibri.ttf'].map((file) => path.join(process.env.WINDIR, 'Fonts', file))
+    : (process.env.PLAN085_TEST_FONTS ?? '').split(path.delimiter).filter(Boolean);
+  assert.equal(fonts.length, 2, 'Provide two distinct test fonts in PLAN085_TEST_FONTS');
+  return fonts;
+}
+
+test('V-12 font bytes passed to Typst stay bound while the source file changes', async () => {
+  const [firstFont, secondFont] = fontFixtures();
+  await withFixture(async (options) => {
+    const directory = path.join(options.scratch, 'fonts');
+    const file = path.join(directory, 'local.ttf');
+    await mkdir(directory);
+    await copyFile(firstFont, file);
+    const before = digest(await readFile(file));
+    const after = digest(await readFile(secondFont));
+    assert.notEqual(before, after);
+
+    const session = await PreviewSession.open({ ...options, fontPaths: [directory] });
+    const send = session.worker.send.bind(session.worker);
+    const admitted = [];
+    session.worker.send = async (op, args) => {
+      if (op === 'layout') {
+        await copyFile(secondFont, file);
+        const [font] = await readdir(args.fontPaths[0]);
+        admitted.push(digest(await readFile(path.join(args.fontPaths[0], font))));
+      }
+      return send(op, args);
+    };
+    try {
+      const input = { source: baseSource, template: 'academic' };
+      const first = await changed(session, input);
+      const second = await changed(session, input);
+      const reported = [first, second].map((result) => result.manifest.fonts.find((row) => row.path === file).sha256);
+      assert.deepEqual(admitted, [before, after]);
+      assert.deepEqual(reported, admitted);
+    } finally { await session.close(); }
+  });
+});
+
+test('V-13 repeat of identical authored IDs retains the authored slot through slides projection', async () => {
+  await withSession(async (session, { scratch }) => {
+    await copyFile(path.join(prototype, 'samples/assets/fusion.svg'), path.join(scratch, 'figure.svg'));
+    const slide = '$callout(type: "slide", title: "Frame") {\n- Two inputs\n}';
+    const image = '![same image](figure.svg) Same caption ^same';
+    // The first figure is deliberately outside the selected view.
+    const draft = [image, slide, image, image].join('\n\n');
+    const display = await changed(session, { source: draft, template: 'lecture' });
+    const occurrences = display.origins.filter((row) => row.node === 'same');
+    assert.deepEqual(occurrences.map((row) => row.occurrence), ['same', 'same#2', 'same#3', 'same#4']);
+    assert.deepEqual(occurrences.map((row) => row.origin.line), [7, 9, 7, 9]);
+    assert.notEqual(occurrences[0].page, occurrences[2].page);
   });
 });

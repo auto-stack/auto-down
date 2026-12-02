@@ -16,7 +16,11 @@ class Layout:
         self.root = root
         self.compiler = None
         self.font_key = None
-        self.documents = {}
+        self.document = None
+        self.revision = None
+
+    def artifact(self, revision):
+        return self.root / "revisions" / str(revision)
 
     def compile(self, request):
         timings = {}
@@ -30,12 +34,18 @@ class Layout:
         start = time.perf_counter()
         pdf, warnings = self.compiler.compile_with_warnings()
         timings["compile"] = elapsed(start)
+        warnings = [diagnostic(warning) for warning in warnings]
+        # The layout is unstable; do not ask Typst to lay it out again or
+        # create an artifact. The host classifies the original diagnostic.
+        if any(warning["message"] == "document did not converge within five attempts" for warning in warnings):
+            return {"warnings": warnings, "timings": timings}
         start = time.perf_counter()
         positions = json.loads(self.compiler.query("<preview-anchor>", field="value"))
+        deferred = (json.loads(self.compiler.query("<autodown-deferred>", field="value"))
+                    if request.get("hasDeferred") else None)
         timings["query"] = elapsed(start)
         start = time.perf_counter()
-        doc = pdfium.PdfDocument(pdf)
-        try:
+        with contextlib.closing(pdfium.PdfDocument(pdf)) as doc:
             pages = []
             used_fonts = set()
             for index in range(len(doc)):
@@ -46,42 +56,52 @@ class Layout:
                     pages.append({"number": index + 1, "width": width, "height": height, "text": page_text})
                     used_fonts.update(obj.get_font().get_family_name()
                                       for obj in page.get_objects() if isinstance(obj, pdfium.PdfTextObj))
-            revision = request["revision"]
-            (self.root / f"{revision}.pdf").write_bytes(pdf)
-            self.documents[revision] = doc
-        except Exception:
-            doc.close()
-            raise
+        artifact = self.artifact(request["revision"])
+        artifact.mkdir(parents=True, exist_ok=True)
+        staged = artifact / "publication.tmp"
+        staged.write_bytes(pdf)
+        staged.replace(artifact / "publication.pdf")
         timings["inspect"] = elapsed(start)
         return {
             "pages": pages, "positions": positions, "sha256": hashlib.sha256(pdf).hexdigest(),
             "fonts": sorted(used_fonts), "missingFonts": sorted(set(request["requestedFonts"]) - self.families),
-            "warnings": [str(warning) for warning in warnings], "timings": timings,
+            "warnings": warnings, "timings": timings, "deferred": deferred,
             "tool": {"typst": typst.__version__, "pdfium": version("pypdfium2")},
         }
 
     def page(self, request):
         revision, number = request["revision"], request["number"]
-        if revision not in self.documents:
-            raise ValueError("Preview revision was released")
-        path = self.root / f"{revision}-{number}.png"
+        artifact = self.artifact(revision)
+        path = artifact / f"page-{number}.png"
         if not path.exists():
-            with contextlib.closing(self.documents[revision][number - 1]) as page:
-                with contextlib.closing(page.render(scale=1.3)) as bitmap:
-                    bitmap.to_pil().save(path)
+            if self.revision != revision:
+                self.close()
+                self.document = pdfium.PdfDocument((artifact / "publication.pdf").read_bytes())
+                self.revision = revision
+            staged = path.with_suffix(".tmp")
+            try:
+                with contextlib.closing(self.document[number - 1]) as page:
+                    with contextlib.closing(page.render(scale=1.3)) as bitmap:
+                        bitmap.to_pil().save(staged, format="png")
+                staged.replace(path)
+            finally:
+                staged.unlink(missing_ok=True)
         return {"sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
-    def release(self, revision):
-        doc = self.documents.pop(revision, None)
-        if doc is not None:
-            doc.close()
-        (self.root / f"{revision}.pdf").unlink(missing_ok=True)
-        for resource in self.root.glob(f"{revision}-*.png"):
-            resource.unlink()
-
     def close(self):
-        for revision in list(self.documents):
-            self.release(revision)
+        if self.document is not None:
+            self.document.close()
+            self.document = None
+            self.revision = None
+
+
+def diagnostic(value):
+    return {
+        "message": str(value),
+        "diagnostic": str(getattr(value, "diagnostic", value)),
+        "hints": [str(hint) for hint in getattr(value, "hints", [])],
+        "trace": [str(item) for item in getattr(value, "trace", [])],
+    }
 
 
 def elapsed(start):
@@ -102,8 +122,6 @@ def main():
                     response["result"] = layout.compile(request)
                 elif op == "page":
                     response["result"] = layout.page(request)
-                elif op == "release":
-                    layout.release(request["revision"])
                 elif op != "close":
                     raise ValueError(f"Unknown layout operation {op}")
             except Exception as error:

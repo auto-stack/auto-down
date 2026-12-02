@@ -1,0 +1,8 @@
+// The ordinary move closure checks, but publishes a mutable input.
+fn layout_program() int {
+    var limit = 150
+    let callback = move (ctx LayoutContext) => {
+        return Content { text: (limit + ctx.width).to(Str) }
+    }
+    return layout_at("p-narrow", 110, callback)
+}

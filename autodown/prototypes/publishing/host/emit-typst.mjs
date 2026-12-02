@@ -21,6 +21,8 @@
 //   * callout(slide)：分镜框——#pagebreak 分页 + 标题（无编号）+ 项目符号正文。
 // 正文文本仍全部经 Typst 字符串字面量输出，不会被当 Typst 代码执行。
 
+import { serializeDeferredLayout, validateDeferredLayout } from './layout-typst.mjs';
+
 const LENGTH_RE = /^(\d+(?:\.\d+)?)(pt|mm|cm|in|em)$/;
 const PAPER = new Map([
   ['a4', null],
@@ -160,7 +162,7 @@ function validateSegments(path, segs, block) {
   });
 }
 
-export function validatePublication(pub) {
+function checkPublication(pub) {
   if (!pub || typeof pub !== 'object') fail('$', 'publication must be an object');
   if (pub.schema_version !== SCHEMA) {
     fail('$.schema_version', `expected ${SCHEMA}, got ${JSON.stringify(pub.schema_version)}`);
@@ -366,6 +368,11 @@ export function validatePublication(pub) {
     needString(`$.references[${i}].target`, r.target, { allowEmpty: false });
     needString(`$.references[${i}].target_occ`, r.target_occ, { allowEmpty: false });
   });
+  return validateDeferredLayout(pub);
+}
+
+export function validatePublication(pub) {
+  checkPublication(pub);
   return pub;
 }
 
@@ -485,35 +492,43 @@ function labelOf(kind, occ) {
 }
 
 // 文本属性包裹（size/weight/italic/color/font；未设置的属性不输出）
-function textWrap(text, body) {
-  if (!text || Object.keys(text).length === 0) return body;
+function textStyleArgs(text) {
+  if (!text) return [];
   const args = [];
   if (text.size) args.push(`size: ${len(text.size)}`);
   if (text.weight) args.push(`weight: ${text.weight}`);
   if (text.italic === 1) args.push('style: "italic"');
   if (text.color) args.push(`fill: ${colorOf(text.color)}`);
   if (text.font) args.push(`font: ${typstTuple(text.font)}`);
-  if (args.length === 0) return body;
-  return `#text(${args.join(', ')})[${body}]`;
+  return args;
+}
+
+function textWrap(text, body) {
+  const args = textStyleArgs(text);
+  return args.length ? `#text(${args.join(', ')})[${body}]` : body;
 }
 
 // 段落属性包裹（justify/缩进/行距）；spacing_above/below 用 #v 表达
-function parWrap(para, body) {
-  if (!para || Object.keys(para).length === 0) return body;
+function parStyleArgs(para) {
+  if (!para) return [];
   const args = [];
   if (para.justify !== undefined) args.push(`justify: ${typstBool(para.justify === 1)}`);
   if (para.first_line_indent) args.push(`first-line-indent: (amount: ${len(para.first_line_indent)}, all: true)`);
   if (para.leading) args.push(`leading: ${len(para.leading)}`);
-  if (args.length === 0) return body;
-  return `#par(${args.join(', ')})[${body}]`;
+  return args;
+}
+
+function parWrap(para, body) {
+  const args = parStyleArgs(para);
+  return args.length ? `#par(${args.join(', ')})[${body}]` : body;
 }
 
 /**
  * @param {object} pub validated publication-ir-v2
- * @returns {{typ: string, sourceMap: object, config: object, backendDiags: object[]}}
+ * @returns {{typ: string, sourceMap: object, config: object, backendDiags: object[], hasDeferred: boolean}}
  */
 export function emitTypst(pub, { preview = false } = {}) {
-  validatePublication(pub);
+  const deferred = serializeDeferredLayout(checkPublication(pub), typstString, (occ) => labelOf('heading', occ));
   const backendDiags = backendCapabilityDiagnostics(pub);
   const lines = [];
   const sourceMap = [];
@@ -562,14 +577,16 @@ export function emitTypst(pub, { preview = false } = {}) {
     )})`,
   );
 
+  if (deferred) deferred.definitions.forEach(push);
+  const numberingOption = deferred?.footer ? `none, footer: ${deferred.footer}` : page.page_numbers ? '"1 / 1"' : 'none';
   const paperSize = PAPER.get(page.paper);
   const marginTuple = `(top: ${page.margin.top}, bottom: ${page.margin.bottom}, left: ${page.margin.left}, right: ${page.margin.right})`;
   if (paperSize) {
     push(
-      `#set page(width: ${paperSize.width}, height: ${paperSize.height}, margin: ${marginTuple}, numbering: ${page.page_numbers ? '"1 / 1"' : 'none'})`,
+      `#set page(width: ${paperSize.width}, height: ${paperSize.height}, margin: ${marginTuple}, numbering: ${numberingOption})`,
     );
   } else {
-    push(`#set page(paper: ${typstString(page.paper)}, margin: ${marginTuple}, numbering: ${page.page_numbers ? '"1 / 1"' : 'none'})`);
+    push(`#set page(paper: ${typstString(page.paper)}, margin: ${marginTuple}, numbering: ${numberingOption})`);
   }
   push(`#set text(font: ${typstTuple(page.font_family)}, lang: ${typstString(pub.document.lang)})`);
   // 报头页眉：文档头部一次设置（流中的 #set page 会触发分页——实测把报纸正文
@@ -688,6 +705,7 @@ export function emitTypst(pub, { preview = false } = {}) {
     headingNumbered: numbering !== '',
     eqNumbered,
     track,
+    deferred,
     imagePrefix: preview ? 'images/' : '',
   };
   let inColumns = false;
@@ -933,6 +951,7 @@ export function emitTypst(pub, { preview = false } = {}) {
     typ,
     config,
     backendDiags,
+    hasDeferred: deferred !== null,
     ...(preview && { previewAnchors: anchors.map(({ key, occurrence, chunk }) => ({
       key, occurrence, typst: { start: offsets[chunk], end: offsets[chunk + 1] },
     })) }),
@@ -1026,6 +1045,12 @@ function emitBlocks(push, bodyIndent, entry, computed, ctx) {
         : typstText(block.text ?? '');
       push(`${bodyIndent}${parWrap(para, textWrap(text, anchor + body))}`);
       push('');
+      if (ctx.deferred) {
+        for (const placement of ctx.deferred.body(entry.occurrence_id, textStyleArgs(text), parStyleArgs(para))) {
+          push(`${bodyIndent}${placement}`);
+          push('');
+        }
+      }
     } else if (block.kind === 'list') {
       const itemWrap = (item) => parWrap(para, textWrap(text, typstText(item)));
       block.items.forEach((item, index) => {

@@ -9,9 +9,9 @@
 // 每一步的真实命令、退出码、耗时与产物哈希写入 <out>/run-report.json；
 // 宿主只做解析/校验/发射，模板投影由 Auto 执行（templates/*.at）。
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, copyFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,6 +19,7 @@ import { parseSource, REPO_ROOT } from './doc-parse.mjs';
 import { evaluatePublication, publicationInputs } from './evaluate-publication.mjs';
 import { emitTypst, backendCapabilityDiagnostics, buildStyleInspect } from './emit-typst.mjs';
 import { locateTypst, typstVersion, typstCompile, typstQuery, typstFonts, PINNED_TYPST_VERSION } from './typst.mjs';
+import { layoutNonconvergence, readDeferredEvidence, typstDiagnostics } from './layout-diagnostics.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROTO_ROOT = path.resolve(HERE, '..');
@@ -50,6 +51,7 @@ function parseArgs(argv) {
     '--view',
     '--doc-styles',
     '--auto-engine',
+    '--layout',
   ]);
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -82,6 +84,7 @@ function parseArgs(argv) {
     else if (arg === '--view') opts.view = value;
     else if (arg === '--font-path') opts.fontPaths.push(path.resolve(value));
     else if (arg === '--doc-styles') opts.docStyles = path.resolve(value);
+    else if (arg === '--layout') opts.layout = path.resolve(value);
     else if (arg === '--auto-engine') {
       if (value !== 'legacy' && value !== 'ace') {
         throw Object.assign(new Error(`--auto-engine must be legacy|ace, got ${value}`), { code: 'E_ARGS' });
@@ -159,7 +162,9 @@ async function main() {
   // 3. Auto 求值（模板投影 + 样式合成 + 呈现）；结果从 stdout 捕获
   //   （Auto 入口不经 file 模块读写——本机 VM 缺陷规避，见 templates/main.at 头注）
   const publicationPath = path.join(opts.out, 'publication.json');
-  const { auto, publication } = await evaluatePublication(opts.autoEntry, PROTO_ROOT, inputs, opts.autoEngine, {
+  const layout = opts.layout ? { file: opts.layout, source: readFileSync(opts.layout, 'utf8') } : undefined;
+  const { auto, publication, layoutChecker } = await evaluatePublication(opts.autoEntry, PROTO_ROOT, inputs, opts.autoEngine, {
+    layout,
     onRaw(rawText) {
       writeFileSync(publicationPath, rawText);
       writeFileSync(path.join(opts.out, 'publication.raw.json'), rawText);
@@ -282,6 +287,7 @@ async function main() {
       source_sha256: sha256(sourceBytes),
       doc_wire_version: opts.docWireVersion,
     },
+    ...(layout && { layout: { file: layout.file, sourceHash: sha256(layout.source), checker: layoutChecker } }),
     fonts: { requested: publication.page.font_family, available_checked: availableFonts !== null, missing: fontCheck.filter((f) => f.available === false).map((f) => f.family) },
     images,
     bibliography_entries: publication.content.filter((b) => b.kind === 'bib_entry').length,
@@ -294,21 +300,36 @@ async function main() {
     missing: resourceManifest.fonts.missing.length,
   };
   if (!opts.skipPdf) {
-    const compile = typstCompile(typstBin, {
-      input: path.join(opts.out, 'publication.typ'),
-      output: path.join(opts.out, 'publication.pdf'),
-      root: opts.out,
-      fontPaths: opts.fontPaths,
-    });
-    report.stages.typst_compile = { ms: compile.ms, code: compile.code, stderr_tail: compile.stderr.trim().slice(-1200) };
-    if (compile.code !== 0) {
-      throw Object.assign(new Error(`Typst compile failed (exit ${compile.code}): ${compile.stderr.trim().slice(-1500)}`), {
-        code: 'E_TYPST_COMPILE',
-        details: { stderr: compile.stderr.trim().slice(-4000) },
-      });
+    const typstOptions = { input: path.join(opts.out, 'publication.typ'), root: opts.out, fontPaths: opts.fontPaths };
+    const finalPdf = path.join(opts.out, 'publication.pdf');
+    const partialPdf = path.join(opts.out, `.publication-${randomUUID()}.pdf`);
+    try {
+      const compile = typstCompile(typstBin, { ...typstOptions, output: partialPdf });
+      report.stages.typst_compile = { ms: compile.ms, code: compile.code, stderr_tail: compile.stderr.trim().slice(-1200) };
+      const diagnostics = typstDiagnostics(compile.stderr);
+      const details = { stderr: compile.stderr.trim().slice(-4000), timeoutMs: compile.timeoutMs };
+      if (compile.code !== 0) {
+        throw Object.assign(new Error(`Typst compile failed (exit ${compile.code}): ${compile.stderr.trim().slice(-1500)}`), {
+          code: compile.timedOut ? 'E_LAYOUT_TIMEOUT' : 'E_TYPST_COMPILE', details,
+        });
+      }
+      if (emitted.hasDeferred) {
+        if (diagnostics.nonconvergence) throw layoutNonconvergence(details);
+        report.diagnostics.push(...diagnostics.warnings.map(({ message }) => ({ code: 'W_TYPST', detail: message })));
+        const evidence = typstQuery(typstBin, { ...typstOptions, selector: '<autodown-deferred>', field: 'value' });
+        report.stages.layout_query = { ms: evidence.ms, code: evidence.code };
+        if (evidence.code !== 0) throw Object.assign(new Error('Typst deferred evidence query failed'), {
+          code: evidence.timedOut ? 'E_LAYOUT_TIMEOUT' : 'E_LAYOUT_EVIDENCE', details: { stderr: evidence.stderr.slice(-4000), timeoutMs: evidence.timeoutMs },
+        });
+        if (typstDiagnostics(evidence.stderr).nonconvergence) throw layoutNonconvergence({ stderr: evidence.stderr.slice(-4000) });
+        report.layout_evidence = readDeferredEvidence(evidence.stdout);
+      }
+      const pdf = readFileSync(partialPdf);
+      renameSync(partialPdf, finalPdf);
+      report.outputs.pdf = { path: 'publication.pdf', sha256: sha256(pdf), bytes: pdf.length };
+    } finally {
+      rmSync(partialPdf, { force: true });
     }
-    const pdf = readFileSync(path.join(opts.out, 'publication.pdf'));
-    report.outputs.pdf = { path: 'publication.pdf', sha256: sha256(pdf), bytes: pdf.length };
 
     const query = typstQuery(typstBin, {
       input: path.join(opts.out, 'publication.typ'),

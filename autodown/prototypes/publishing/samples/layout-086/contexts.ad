@@ -1,0 +1,66 @@
+---
+title: Deferred Context Proof
+lang: en
+---
+
+Deferred directory follows. ^p-directory
+
+# Alpha Boundary ^h-alpha
+
+Narrow attachment. ^p-narrow
+
+The first journal entry records the brightness and temperature of a small artificial lake. These sentences supply ordinary publication text between the two measured attachment sites.
+
+The second journal entry describes how the survey team marked a path, reached the shore, checked the instruments, repeated the reading, and recorded the evening weather.
+
+The third journal entry notes several distinct layers of sand and gravel. More details went into the notebook, including the change in texture between the western and eastern ends.
+
+The fourth journal entry contains the time of departure and the time of return. The same crew carried an independent notebook to record the measurements and checked the two records.
+
+The fifth journal entry describes a low cloud over the ridge, a change in wind direction, and clear afternoon sunlight. The station recorded the names and descriptions of all three sites.
+
+The sixth journal entry reports that the ground had dried on the upper trail. The lower trail was cooler and narrower, and the team followed the posted route to avoid the stream.
+
+The seventh journal entry describes a short footbridge whose wooden planks were damp. The surveyors marked the new observation point on a map and returned to check its bearing.
+
+The eighth journal entry describes the lights coming on across the water. Only the larger boat was still traveling in the channel when the evening observation period started.
+
+The ninth journal entry states that the earlier measurement was repeated at the riverbank. The figures agreed within the expected variation even when the instrument housing was changed.
+
+The tenth journal entry records that the notebooks were collected and checked for omitted fields. The time column was reviewed before the files were stored in their labeled folders.
+
+The eleventh journal entry explains the surface sampling method in plain terms. It specifies how the sample holder was rinsed, where each reading occurred, and when the test ended.
+
+The twelfth journal entry notes a bent marker beside the unused access gate. The gate had been closed for the entire survey and the adjoining road was quiet during the visit.
+
+The thirteenth journal entry summarizes the change in the lake level. The recorders wrote down the old marker and the newly measured distance so that another team could check it.
+
+The final journal entry describes returning the borrowed equipment as the sun set. The notebooks were placed together on the shelf so that they would be available for the next morning.
+
+# Beta Boundary ^h-beta
+
+Wide attachment. ^p-wide
+
+End of independently paginated body.
+
+The final paragraph supplies a trailing line to distinguish the last section from its title page entry.
+
+Publication end marker.
+
+Reaching the second attachment also means reaching a different actual page.
+
+Each position is visible in the rendered output without reading the generated Typst source.
+
+The clear section boundaries allow text extraction to find the real heading pages independently.
+
+The footer continues through the final page and reports the same final page total.
+
+This short closing observation preserves the real distinction between the heading positions.
+
+The fixture uses ordinary prose rather than backend page-break syntax.
+
+The two attachment nodes have fixed parser anchors.
+
+No directory or footer results are written into this source.
+
+End of journal.

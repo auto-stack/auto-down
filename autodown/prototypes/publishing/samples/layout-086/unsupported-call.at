@@ -1,0 +1,13 @@
+// A checked ordinary call is rejected only when used in a layout callback. 定位 😀
+fn ordinary(x int) int {
+    return x + 1
+}
+
+fn callback(ctx LayoutContext) Content {
+    let value = ordinary(ctx.width)
+    return Content { text: value.to(Str) }
+}
+
+fn layout_program() int {
+    return layout_at("p-narrow", 110, callback)
+}

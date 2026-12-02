@@ -1,0 +1,4 @@
+{
+  "rules": [],
+  "explicit": [{ "id": "p-measure-large", "props": { "text.size": "18pt" } }]
+}

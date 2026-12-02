@@ -1,0 +1,10 @@
+// Standard headings in the unchanged PLAN-084 paper can be queried by its
+// authored ID. No rewrite of the document or its template is required.
+fn folio(ctx LayoutContext) Content {
+    let method = heading_number(ctx, "sec-method")
+    return Content { text: "PUBLISHING FOLIO " + ctx.page.to(Str) + " OF " + ctx.total.to(Str) + " METHOD " + method.to(Str) }
+}
+
+fn layout_program() int {
+    return layout_footer(folio)
+}

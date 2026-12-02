@@ -240,8 +240,8 @@ node scripts/verify.mjs       # AC-01..AC-07 + S-01..S-07 + P-01..P-08；产物�
 - 085（预览与来源）：`publication.map.json` 给出 occurrence→Typst 行范围；`style-inspect.json`
   已是面板可消费数据（含 references 解析表）；会话/revision/字符定位未实现。T-00 的执行端
   矩阵与输入通道事实（env 仅旧版可用；sys 车道 stdin 仅文本入口形态）交 085 复用。
-- 086（延迟布局）：编号/目录/页码已映射 Typst 内置计数器与 context；Auto 回调 lowered 到
-  布局阶段未实现；实际计数器与查询对象按 084 的 occurrence/文档索引形态交接。
+- 086（延迟布局）：普通 Auto 文件以 ACE 前端检查，受支持回调降为 Typst 延迟布局。
+  计数器与查询对象使用出版树的 occurrence 与文档索引，详见下文。
 
 
 ## 分页预览（PLAN-085）
@@ -276,3 +276,27 @@ node --test --test-concurrency=1 scripts/test-preview.mjs
 
 现有 Auto 模板按 PLAN-084 显式使用旧版 VM。ACE AV + AGE/Iced 的图像点击坐标缺口及
 复验条件、预览协议和缓存语义见 [出版规范 §22–25](../../../docs/specs/publishing.md#22-分页预览会话与版本plan-085)。
+
+## 延迟布局（PLAN-086）
+
+在现有出版和预览依赖之外，明确准备用于检查 `.at` 伴随文件的 ACE 工具：
+
+```powershell
+# 先准备 @autodown/engine、已验证的旧版 Auto 执行端、Typst CLI 及上文预览 Python 环境。
+$layoutTools = Join-Path $env:TEMP 'autodown-layout-tools'
+node scripts/prepare-layout-checker.mjs '<AutoLang 检出路径>' $layoutTools
+$env:PLAN086_LAYOUT_CHECKER = Join-Path $layoutTools 'target/debug/autodown-layout-checker.exe'
+node host/publish.mjs --source samples/layout-086/contexts.ad --template academic `
+  --layout samples/layout-086/responsive.at --out out/responsive
+node host/preview.mjs --source samples/layout-086/contexts.ad --layout samples/layout-086/responsive.at
+
+# 逐个运行，避免把多个用例包装成一个有界用例。
+$env:PLAN082_TYPST = '<已准备的 Typst CLI 的绝对路径>'
+$env:PLAN086_SCRATCH = (Resolve-Path $env:TEMP).Path
+node scripts/test-layout.mjs --list
+node scripts/test-layout.mjs AC-02
+```
+
+另存布局文件后，可用预览的「刷新资源」重新读入磁盘版本；会话 API 也接受 `layoutText` 草稿。
+CLI 报告与预览状态均提供实际宽度、位置和输出的布局证据。
+可移植语法、限制及错误分类见 [出版规范 §26–28](../../../docs/specs/publishing.md#26-排版前与延迟布局plan-086)。

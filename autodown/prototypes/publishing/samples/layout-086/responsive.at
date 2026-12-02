@@ -1,0 +1,15 @@
+// An ordinary closure with an immutable captured cutoff and an owned Str,
+// reused at two sites.
+fn layout_program() int {
+    let cutoff = 150
+    let narrow Str = "NARROW "
+    let responsive = move (ctx LayoutContext) => {
+        let suffix = ctx.width.to(Str) + " AT " + ctx.page.to(Str)
+        if ctx.width < cutoff {
+            return Content { text: narrow + suffix }
+        }
+        return Content { text: "WIDE " + suffix }
+    }
+    let first = layout_at("p-narrow", 110, responsive)
+    return layout_at("p-wide", 210, responsive)
+}

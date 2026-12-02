@@ -1,0 +1,13 @@
+[package]
+name = "autodown-layout-checker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ace-core = { path = "../../../../../auto-lang/experimental/ace/crates/core" }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+incremental = true

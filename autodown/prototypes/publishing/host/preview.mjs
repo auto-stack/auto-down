@@ -153,14 +153,14 @@ export async function startPreview(options) {
 
 async function main() {
   const { values } = parseArgs({ options: {
-    source: { type: 'string' }, 'font-path': { type: 'string', multiple: true }, 'doc-styles': { type: 'string' },
+    source: { type: 'string' }, layout: { type: 'string' }, 'font-path': { type: 'string', multiple: true }, 'doc-styles': { type: 'string' },
     templates: { type: 'string' }, python: { type: 'string' }, 'auto-engine': { type: 'string', default: 'legacy' },
   } });
   if (!values.source || !['legacy', 'ace'].includes(values['auto-engine'])) {
-    throw new Error('Usage: node host/preview.mjs --source path/to/document.ad [--font-path path] [--auto-engine legacy|ace]');
+    throw new Error('Usage: node host/preview.mjs --source path/to/document.ad [--layout path/to/layout.at] [--font-path path] [--auto-engine legacy|ace]');
   }
   const server = await startPreview({
-    source: values.source, fontPaths: values['font-path'], styles: values['doc-styles'],
+    source: values.source, layout: values.layout, fontPaths: values['font-path'], styles: values['doc-styles'],
     templates: values.templates && path.resolve(values.templates), python: values.python, autoEngine: values['auto-engine'],
     scratch: process.env.PLAN085_SCRATCH,
   });

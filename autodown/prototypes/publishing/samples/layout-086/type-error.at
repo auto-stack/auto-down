@@ -1,0 +1,8 @@
+// Invalid ordinary Auto: Content.text requires Str, not int.
+fn callback(ctx LayoutContext) Content {
+    return Content { text: ctx.width }
+}
+
+fn layout_program() int {
+    return layout_at("p-narrow", 110, callback)
+}

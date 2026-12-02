@@ -1,0 +1,12 @@
+// The academic outline occupies page 1. A tall attachment pushes the later
+// heading off body page 2; the short branch brings it back on the next pass.
+fn unstable(ctx LayoutContext) Content {
+    if heading_page(ctx, "h-later") < 3 {
+        return Content { text: "Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water Oscillation evidence bright water" }
+    }
+    return Content { text: "Short branch." }
+}
+
+fn layout_program() int {
+    return layout_at("p-oscillation", 110, unstable)
+}

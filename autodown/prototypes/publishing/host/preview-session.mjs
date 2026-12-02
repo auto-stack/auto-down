@@ -10,7 +10,8 @@ import { promisify } from 'node:util';
 
 import { parseSourceText } from './doc-parse.mjs';
 import { emitTypst, buildStyleInspect } from './emit-typst.mjs';
-import { evaluatePublication, publicationInputs } from './evaluate-publication.mjs';
+import { evaluatePublication, layoutCheckerFingerprint, publicationInputs } from './evaluate-publication.mjs';
+import { layoutNonconvergence, readDeferredEvidence, typstDiagnostics } from './layout-diagnostics.mjs';
 
 const templates = fileURLToPath(new URL('../templates/', import.meta.url));
 const runFile = promisify(execFile);
@@ -22,51 +23,157 @@ const keyOf = (data) => digest(JSON.stringify(data));
 const elapsed = (start) => Math.round((performance.now() - start) * 100) / 100;
 const errorWith = (code, message) => Object.assign(new Error(message), { code });
 
+const windows = process.platform === 'win32';
+
+async function killWorker(child) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+  if (windows) {
+    // A Windows venv's python.exe is a redirector with a real interpreter
+    // child. Killing only the redirector would leave that native worker alive.
+    const taskkill = path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'taskkill.exe');
+    try {
+      await runFile(taskkill, ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 3000 });
+    } catch {
+      child.kill('SIGKILL');
+    }
+  } else {
+    try { process.kill(-child.pid, 'SIGKILL'); }
+    catch (error) { if (error.code !== 'ESRCH') child.kill('SIGKILL'); }
+  }
+}
+
 class LayoutWorker {
-  constructor(root, python) {
-    this.child = spawn(python, ['-u', layoutProgram, root], { windowsHide: true, stdio: 'pipe' });
-    this.child.stdin.on('error', () => {});
-    let stderr = '';
-    this.child.stderr.setEncoding('utf8').on('data', (text) => { stderr = (stderr + text).slice(-4000); });
-    this.pending = new Map();
+  constructor(root, python, program, timeoutMs) {
+    this.root = root;
+    this.python = python;
+    this.program = program;
+    this.timeoutMs = timeoutMs;
+    this.waiting = [];
     this.id = 0;
-    this.exited = new Promise((resolve) => this.child.once('close', resolve));
-    const stop = (error) => {
-      this.error = errorWith('E_PREVIEW_WORKER', error.message);
-      for (const { reject } of this.pending.values()) reject(this.error);
-      this.pending.clear();
-    };
-    this.child.once('error', stop);
-    this.child.once('close', (code) => stop(new Error(stderr.trim() || 'Layout worker closed (' + code + ')')));
-    createInterface({ input: this.child.stdout }).on('line', (line) => {
+    this.exited = Promise.resolve(0);
+  }
+
+  launch() {
+    const child = spawn(this.python, ['-u', this.program, this.root], {
+      windowsHide: true, detached: !windows, stdio: 'pipe',
+    });
+    this.child = child;
+    child.stdin.on('error', () => {});
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (text) => { stderr = (stderr + text).slice(-4000); });
+    this.exited = new Promise((resolve) => child.once('close', (code, signal) => {
+      this.child = null;
+      resolve(code);
+      if (!this.stopping && this.active) {
+        this.finish(this.active, undefined, errorWith('E_PREVIEW_WORKER',
+          stderr.trim() || `Layout worker closed (${code ?? signal})`));
+      }
+      this.pump();
+    }));
+    child.once('error', (error) => { void this.stop(errorWith('E_PREVIEW_WORKER', error.message)); });
+    createInterface({ input: child.stdout }).on('line', (line) => {
+      if (this.child !== child || this.stopping || !this.active) return;
       let reply;
-      try { reply = JSON.parse(line); }
-      catch (error) { stop(error); this.child.kill(); return; }
-      const pending = this.pending.get(reply.id);
-      if (!pending) return;
-      this.pending.delete(reply.id);
-      if (reply.error) pending.reject(Object.assign(new Error(reply.error.message), reply.error));
-      else pending.resolve(reply.result);
+      try { reply = JSON.parse(line); } catch { /* invalid reply below */ }
+      if (reply?.id !== this.active.id) {
+        void this.stop(errorWith('E_PREVIEW_WORKER', 'Invalid layout worker reply'));
+      } else {
+        this.finish(this.active, reply.result,
+          reply.error && Object.assign(new Error(reply.error.message), reply.error));
+      }
+    });
+    return child;
+  }
+
+  stop(error) {
+    if (this.stopping) return this.stopping;
+    if (!this.child) return this.exited;
+    const child = this.child;
+    const exited = this.exited;
+    const request = this.active;
+    clearTimeout(request?.timer);
+    this.stopping = killWorker(child).then(async () => {
+      await exited;
+      if (request) this.finish(request, undefined, error);
+    }).finally(() => {
+      this.stopping = null;
+      this.pump();
+    });
+    return this.stopping;
+  }
+
+  send(op, payload = {}, revision = payload.revision) {
+    if (this.closed) return Promise.reject(errorWith('E_PREVIEW_CLOSED', 'Preview session is closed'));
+    // The session itself keeps only one compile and the newest draft; limit
+    // concurrent image consumers too, with a separate slot for that compile.
+    if (op === 'page' && this.waiting.length >= 8) {
+      return Promise.reject(errorWith('E_PREVIEW_BUSY', 'Too many requests to the layout worker'));
+    }
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      const request = { id, op, payload, resolve, reject };
+      request.timer = setTimeout(() => {
+        const active = this.active === request;
+        const error = Object.assign(errorWith('E_LAYOUT_TIMEOUT', `Preview ${op} exceeded ${this.timeoutMs} ms`), {
+          details: { revision, operation: op, timeoutMs: this.timeoutMs, pid: active ? this.child?.pid : null },
+        });
+        if (active) {
+          // Do not let cleanup/recovery race the still-running native code.
+          void this.stop(error);
+        } else {
+          const index = this.waiting.indexOf(request);
+          if (index !== -1) {
+            this.waiting.splice(index, 1);
+            reject(error);
+          }
+        }
+      }, this.timeoutMs);
+      if (op === 'layout') this.waiting.unshift(request);
+      else this.waiting.push(request);
+      this.pump();
     });
   }
 
-  send(op, payload = {}) {
-    if (this.error) return Promise.reject(this.error);
-    const id = ++this.id;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.child.stdin.write(JSON.stringify({ id, op, ...payload }) + '\n', (error) => {
-        if (error && this.pending.delete(id)) reject(error);
+  pump() {
+    if (this.closed || this.stopping || this.active || !this.waiting.length) return;
+    const request = this.active = this.waiting.shift();
+    try {
+      const child = this.child ?? this.launch();
+      child.stdin.write(JSON.stringify({ id: request.id, op: request.op, ...request.payload }) + '\n', (error) => {
+        if (error && this.child === child && this.active === request) {
+          void this.stop(errorWith('E_PREVIEW_WORKER', error.message));
+        }
       });
-    });
+    } catch (error) {
+      if (this.child) void this.stop(errorWith('E_PREVIEW_WORKER', error.message));
+      else this.finish(request, undefined, errorWith('E_PREVIEW_WORKER', error.message));
+    }
+  }
+
+  finish(request, value, error) {
+    this.active = null;
+    clearTimeout(request.timer);
+    if (error) request.reject(error);
+    else request.resolve(value);
+    this.pump();
   }
 
   async close() {
-    const timer = setTimeout(() => this.child.kill(), 3000);
+    this.closed = true;
+    const error = errorWith('E_PREVIEW_CLOSED', 'Preview session is closed');
+    for (const request of this.waiting.splice(0)) {
+      clearTimeout(request.timer);
+      request.reject(error);
+    }
+    if (!this.child) {
+      await this.stopping;
+      return;
+    }
+    const timer = setTimeout(() => { void this.stop(error); }, 300);
     try {
-      await this.send('close').catch(() => {});
       this.child.stdin.end();
       await this.exited;
+      await this.stopping;
     } finally {
       clearTimeout(timer);
     }
@@ -76,10 +183,11 @@ class LayoutWorker {
 // The comparison is repeated after every await that can outlive a submission.
 // A backend may ignore cancellation and still complete out of order.
 export class RevisionQueue {
-  constructor(run, release, { debounce = 140 } = {}) {
+  constructor(run, release, { debounce = 140, serial = false } = {}) {
     this.run = run;
     this.release = release;
     this.debounce = debounce;
+    this.serial = serial;
     this.revision = 0;
     this.current = { revision: 0, status: 'idle', diagnostics: [] };
     this.active = new Set();
@@ -89,16 +197,27 @@ export class RevisionQueue {
     if (this.closed) throw errorWith('E_PREVIEW_CLOSED', 'Preview session is closed');
     this.abort?.abort();
     clearTimeout(this.timer);
+    this.ready = null;
     const revision = ++this.revision;
     this.current = { revision, status: 'pending', diagnostics: [] };
     this.timer = setTimeout(() => {
-      if (this.closed) return;
-      this.abort = new AbortController();
-      const running = this.execute(revision, input, this.abort.signal);
-      this.active.add(running);
-      void running.finally(() => this.active.delete(running));
+      this.ready = { revision, input };
+      this.startReady();
     }, this.debounce);
     return revision;
+  }
+
+  startReady() {
+    if (this.closed || !this.ready || this.serial && this.active.size) return;
+    const { revision, input } = this.ready;
+    this.ready = null;
+    this.abort = new AbortController();
+    const running = this.execute(revision, input, this.abort.signal);
+    this.active.add(running);
+    void running.finally(() => {
+      this.active.delete(running);
+      this.startReady();
+    });
   }
 
   async execute(revision, input, signal) {
@@ -113,10 +232,22 @@ export class RevisionQueue {
       const old = this.good;
       this.good = { ...value, revision };
       this.current = { revision, status: value.diagnostics.length ? 'warning' : 'success', diagnostics: value.diagnostics };
-      if (old && old.artifact !== value.artifact) await this.release(old.artifact);
+      if (old && old.artifact !== value.artifact) {
+        try { await this.release(old.artifact); }
+        catch (error) {
+          // The new artifact is already accepted. A cleanup failure on the
+          // previous revision must not invalidate or relabel its result.
+          if (isCurrent()) this.current = { revision, status: 'warning', diagnostics: [
+            ...value.diagnostics,
+            { code: 'W_PREVIEW_CLEANUP', message: 'Cannot release the previous preview artifact',
+              details: { revision: old.revision, cause: error.message } },
+          ] };
+        }
+      }
     } catch (error) {
       if (isCurrent()) this.current = { revision, status: 'error', diagnostics: [
-        { code: error.code || 'E_PREVIEW', message: error.message, details: error.details },
+        { code: error.code || 'E_PREVIEW', message: error.message, details: error.details,
+          ...(error.cleanupError && { cleanupError: error.cleanupError }) },
       ] };
     }
   }
@@ -124,6 +255,7 @@ export class RevisionQueue {
   async close() {
     this.closed = true;
     clearTimeout(this.timer);
+    this.ready = null;
     this.abort?.abort();
     await Promise.allSettled(this.active);
     if (this.good) await this.release(this.good.artifact);
@@ -262,13 +394,22 @@ function makeMap(publication, doc, sourcePath, files, templateRoot, anchors, pos
 
 export class PreviewSession {
   static async open(options) {
+    const workerTimeoutMs = options.workerTimeoutMs ?? Number(process.env.PLAN086_PREVIEW_WORKER_TIMEOUT_MS ?? 30_000);
+    if (!Number.isSafeInteger(workerTimeoutMs) || workerTimeoutMs < 1 || workerTimeoutMs > 2_147_483_647) {
+      throw errorWith('E_LAYOUT_BUDGET', 'Preview worker timeout must be a positive integer in milliseconds');
+    }
     const root = await mkdtemp(path.join(options.scratch ?? os.tmpdir(), 'autodown-preview-'));
-    return new PreviewSession(root, options);
+    try { return new PreviewSession(root, { ...options, workerTimeoutMs }); }
+    catch (error) {
+      await rm(root, { recursive: true, force: true });
+      throw error;
+    }
   }
 
   constructor(root, options) {
     this.root = root;
     this.sourcePath = path.resolve(options.source);
+    this.layoutPath = options.layout === undefined ? null : path.resolve(options.layout);
     this.templateRoot = options.templates ?? templates;
     this.fontPaths = options.fontPaths ?? [];
     this.autoEngine = options.autoEngine ?? 'legacy';
@@ -278,13 +419,28 @@ export class PreviewSession {
     this.autoTool = new LastValue();
     this.fontSnapshots = new Map();
     this.emitter = new LastValue();
-    this.worker = new LayoutWorker(root, options.python ?? process.env.PLAN085_PYTHON ?? 'python');
-    this.tail = Promise.resolve();
-    this.queue = new RevisionQueue(async (input, revision, signal) => {
-      const operation = this.tail.then(() => this.compile(input, revision, signal));
-      this.tail = operation.catch(() => {});
-      return operation;
-    }, (artifact) => this.worker.send('release', { revision: artifact }).catch(() => {}), options);
+    this.worker = new LayoutWorker(root, options.python ?? process.env.PLAN085_PYTHON ?? 'python',
+      options.workerProgram ?? layoutProgram, options.workerTimeoutMs);
+    this.queue = new RevisionQueue((input, revision, signal) => this.compile(input, revision, signal),
+      (revision) => this.release(revision), { ...options, serial: true });
+  }
+
+  artifactPath(revision, file) {
+    return path.join(this.root, 'revisions', String(revision), ...(file ? [file] : []));
+  }
+
+  async release(revision) {
+    await rm(this.artifactPath(revision), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  }
+
+  async readLayout(source) {
+    if (!this.layoutPath) return null;
+    try { return { file: this.layoutPath, source: source ?? await readFile(this.layoutPath, 'utf8') }; }
+    catch (error) {
+      throw Object.assign(errorWith('E_LAYOUT_SOURCE', `Cannot read layout source: ${this.layoutPath}`), {
+        details: { file: this.layoutPath, cause: String(error.message) },
+      });
+    }
   }
 
   async initial() {
@@ -295,6 +451,7 @@ export class PreviewSession {
       templateNames,
       fontPaths: this.fontPaths,
       engine: this.autoEngine,
+      ...(this.layoutPath && { layout: await this.readLayout() }),
     };
   }
 
@@ -302,6 +459,9 @@ export class PreviewSession {
     if (typeof input?.source !== 'string' || !templateNames.includes(input?.template) ||
         input.templateText !== undefined && typeof input.templateText !== 'string') {
       throw errorWith('E_PREVIEW_INPUT', 'Expected source text and a supported template');
+    }
+    if (input.layoutText !== undefined && (!this.layoutPath || typeof input.layoutText !== 'string')) {
+      throw errorWith('E_PREVIEW_INPUT', 'Expected layout text for the configured layout file');
     }
     const allowed = ['fontSize', 'columns', 'paper', 'margin', 'headerText'];
     const params = {};
@@ -316,7 +476,8 @@ export class PreviewSession {
     if (typeof filename !== 'string' || !filename.endsWith('.ad') || /[\\/:*\u0000-\u001f]/.test(filename)) {
       throw errorWith('E_PREVIEW_INPUT', 'Expected an AutoDown filename');
     }
-    this.input = { source: input.source, filename, template: input.template, templateText: input.templateText, params };
+    this.input = { source: input.source, filename, template: input.template, templateText: input.templateText,
+      layoutText: input.layoutText, params };
     return this.queue.submit(this.input);
   }
 
@@ -337,16 +498,24 @@ export class PreviewSession {
     const templateHash = keyOf(files);
     const styles = this.styles ? JSON.parse(await readFile(this.styles, 'utf8')) : null;
     const inputs = publicationInputs(parsed.value, { ...input.params, template: input.template }, styles);
+    const layoutInput = await this.readLayout(input.layoutText);
+    const layoutIdentity = layoutInput ? {
+      file: layoutInput.file,
+      sourceHash: digest(layoutInput.source),
+      checker: await layoutCheckerFingerprint(),
+    } : null;
     const autoBin = process.env.PLAN082_AUTO || 'auto';
     const tool = await this.autoTool.get(autoBin, async () => {
       try {
-        const { stdout } = await runFile(autoBin, ['--version'], { windowsHide: true });
+        const { stdout } = await runFile(autoBin, ['--version'], {
+          windowsHide: true, signal, timeout: 10_000, killSignal: 'SIGKILL',
+        });
         return stdout.trim();
       } catch (error) {
         throw errorWith('E_AUTO_PREPARE', 'Cannot start Auto: ' + error.message);
       }
     });
-    const autoKey = keyOf([templateHash, inputs, this.autoEngine, tool.value]);
+    const autoKey = keyOf([templateHash, inputs, this.autoEngine, tool.value, ...(layoutIdentity ? [layoutIdentity] : [])]);
     timings.inputs = { ms: elapsed(start) };
     start = performance.now();
     signal.throwIfAborted();
@@ -355,10 +524,15 @@ export class PreviewSession {
       await rm(directory, { recursive: true, force: true });
       await mkdir(directory, { recursive: true });
       await Promise.all(Object.entries(files).map(([name, body]) => writeFile(path.join(directory, name), body)));
-      return evaluatePublication(path.join(directory, 'main.at'), directory, inputs, this.autoEngine, { signal, sourceOrigins: true });
+      return evaluatePublication(path.join(directory, 'main.at'), directory, inputs, this.autoEngine, {
+        signal, sourceOrigins: true, ...(layoutInput && { layout: { ...layoutInput, checker: layoutIdentity.checker } }),
+      });
     });
     timings.auto = { ms: elapsed(start), hit: evaluated.hit };
-    const { publication } = evaluated.value;
+    const { publication, layoutChecker } = evaluated.value;
+    if (layoutIdentity && layoutChecker !== layoutIdentity.checker) {
+      throw errorWith('E_LAYOUT_CHECKER', 'Layout checker identity changed during evaluation');
+    }
 
     start = performance.now();
     const [fonts, assets] = await Promise.all([fontInputs(this.fontPaths), imageInputs(publication, sourcePath)]);
@@ -366,58 +540,66 @@ export class PreviewSession {
     timings.resources = { ms: elapsed(start) };
     const manifest = { sourceHash, templateHash, autoEngine: this.autoEngine, autoVersion: tool.value, template: input.template,
       params: input.params, styles: digest(inputs.stylesWire), images, fonts: fonts.entries,
-      requestedFonts: [...new Set([...publication.page.font_family, ...publication.computed.flatMap((item) => item.text.font ?? [])])] };
+      requestedFonts: [...new Set([...publication.page.font_family, ...publication.computed.flatMap((item) => item.text.font ?? [])])],
+      ...(layoutIdentity && { layout: layoutIdentity }) };
 
     start = performance.now();
-    const typst = await this.emitter.get(keyOf(publication), () => emitTypst(publication, { preview: true }));
+    const typst = await this.emitter.get(keyOf(layoutIdentity ? [publication, layoutIdentity] : publication),
+      () => emitTypst(publication, { preview: true }));
     timings.emit = { ms: elapsed(start), hit: typst.hit };
     const emitted = typst.value;
-    const layoutKey = keyOf([emitted.typ, fonts.key, images]);
+    const layoutKey = keyOf([emitted.typ, fonts.key, images, ...(layoutIdentity ? [layoutIdentity] : [])]);
     signal.throwIfAborted();
     start = performance.now();
     const prior = this.queue.good;
     const reuse = prior?.layoutKey === layoutKey;
     const artifact = reuse ? prior.artifact : revision;
     let layout = prior?.layout;
-    if (!reuse) {
-      const imageRoot = path.join(this.root, 'images');
-      await rm(imageRoot, { recursive: true, force: true });
-      for (const { name, data } of assets) {
-        const location = path.join(imageRoot, name);
-        await mkdir(path.dirname(location), { recursive: true });
-        await writeFile(location, data);
-      }
-      await writeFile(path.join(this.root, 'publication.typ'), emitted.typ);
-      const fontPaths = await this.snapshotFonts(fonts);
-      signal.throwIfAborted();
-      layout = await this.worker.send('layout', {
-        revision, fontPaths, fontKey: fonts.key, requestedFonts: manifest.requestedFonts,
-      });
-    }
-
     try {
+      if (!reuse) {
+        const imageRoot = path.join(this.root, 'images');
+        await rm(imageRoot, { recursive: true, force: true });
+        for (const { name, data } of assets) {
+          const location = path.join(imageRoot, name);
+          await mkdir(path.dirname(location), { recursive: true });
+          await writeFile(location, data);
+        }
+        await writeFile(path.join(this.root, 'publication.typ'), emitted.typ);
+        const fontPaths = await this.snapshotFonts(fonts);
+        signal.throwIfAborted();
+        layout = await this.worker.send('layout', {
+          revision, fontPaths, fontKey: fonts.key, requestedFonts: manifest.requestedFonts, hasDeferred: Boolean(emitted.hasDeferred),
+        });
+      }
       signal.throwIfAborted();
+      const { warnings, nonconvergence } = typstDiagnostics(layout.warnings);
+      if (nonconvergence) throw layoutNonconvergence({ revision, warnings });
+      const layoutEvidence = emitted.hasDeferred ? readDeferredEvidence(layout.deferred) : undefined;
       timings.layout = { ms: elapsed(start), hit: reuse, ...(reuse ? {} : layout.timings) };
       const origins = makeMap(publication, parsed.value, sourcePath, files, this.templateRoot,
         emitted.previewAnchors, layout.positions, layout.pages);
       const diagnostics = [
         ...parsed.value.diagnostics,
         ...emitted.backendDiags,
-        ...layout.warnings.map((message) => ({ code: 'W_TYPST', message })),
+        ...warnings.map((details) => ({ code: 'W_TYPST', message: details.message, details })),
         ...layout.missingFonts.map((font) => ({ code: 'W_FONT_MISSING', message: 'Requested font is unavailable: ' + font })),
       ];
       timings.total = elapsed(total);
       Object.assign(manifest, { fontsUsed: layout.fonts, config: emitted.config, tool: layout.tool });
       return {
         artifact, layout, layoutKey, diagnostics,
-        snapshot: { source: input.source, filename: input.filename, template: input.template, templateText: files[input.template + '.at'] },
+        snapshot: {
+          source: input.source, filename: input.filename, template: input.template, templateText: files[input.template + '.at'],
+          ...(layoutInput && { layoutFile: layoutInput.file, layoutText: layoutInput.source }),
+        },
         data: {
           pages: layout.pages, origins, manifest, manifestHash: keyOf(manifest), pdfHash: layout.sha256,
           styles: buildStyleInspect(publication, emitted.backendDiags), timings,
+          ...(layoutEvidence !== undefined && { layoutEvidence }),
         },
       };
     } catch (error) {
-      if (!reuse) await this.worker.send('release', { revision }).catch(() => {});
+      if (!reuse) await this.release(artifact).catch((failure) => { error.cleanupError = failure.message; });
       throw error;
     }
   }
@@ -454,21 +636,26 @@ export class PreviewSession {
     if (!Number.isInteger(number) || number < 1 || number > good.data.pages.length) {
       throw errorWith('E_PREVIEW_PAGE', 'Page does not exist');
     }
-    const { sha256 } = await this.worker.send('page', { revision: good.artifact, number });
+    const { sha256 } = await this.worker.send('page', { revision: good.artifact, number }, revision).catch((error) => {
+      this.display(revision);
+      throw error;
+    });
     this.display(revision);
     const tag = '"' + sha256 + '"';
-    const png = tag === etag ? null : await readFile(path.join(this.root, good.artifact + '-' + number + '.png'));
+    const png = tag === etag ? null : await readFile(this.artifactPath(good.artifact, `page-${number}.png`));
     this.display(revision);
     return { tag, png };
   }
 
   async export(revision) {
     const good = this.display(revision);
-    if (this.queue.current.revision !== revision) {
+    const exportable = () => this.queue.current.revision === revision &&
+      ['success', 'warning'].includes(this.queue.current.status);
+    if (!exportable()) {
       throw errorWith('E_EXPORT_REVISION', 'Export requires the current revision to finish successfully');
     }
-    const pdf = await readFile(path.join(this.root, good.artifact + '.pdf'));
-    if (this.queue.current.revision !== revision) throw errorWith('E_EXPORT_REVISION', 'The current revision changed');
+    const pdf = await readFile(this.artifactPath(good.artifact, 'publication.pdf'));
+    if (!exportable()) throw errorWith('E_EXPORT_REVISION', 'The current revision changed');
     return { pdf, manifestHash: good.data.manifestHash, hash: good.data.pdfHash };
   }
 

@@ -1,0 +1,20 @@
+// Both callbacks use the same sample and the same active slot style. The
+// rendered copy lets the independent PDF oracle inspect its actual glyphs.
+fn measured(ctx LayoutContext) Content {
+    let sample = Content { text: "BOXBEGIN Lake clouds bring heavy rain and cool winds as quiet boats wait near green reeds under the old bridge BOXEND" }
+    let height = measure_height(ctx, sample)
+    return Content { text: "MEASUREMENT " + height.to(Str) }
+}
+
+fn printed(ctx LayoutContext) Content {
+    return Content { text: "BOXBEGIN Lake clouds bring heavy rain and cool winds as quiet boats wait near green reeds under the old bridge BOXEND" }
+}
+
+fn layout_program() int {
+    let a = layout_at("p-measure-narrow", 110, measured)
+    let b = layout_at("p-measure-narrow", 110, printed)
+    let c = layout_at("p-measure-wide", 210, measured)
+    let d = layout_at("p-measure-wide", 210, printed)
+    let e = layout_at("p-measure-large", 210, measured)
+    return layout_at("p-measure-large", 210, printed)
+}

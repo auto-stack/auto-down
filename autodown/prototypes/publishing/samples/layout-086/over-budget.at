@@ -1,0 +1,18 @@
+// Nine doublings make this ordinary callback's worst-case output 5120 bytes.
+fn expensive(ctx LayoutContext) Content {
+    let a = "0123456789"
+    let b = a + a
+    let c = b + b
+    let d = c + c
+    let e = d + d
+    let f = e + e
+    let g = f + f
+    let h = g + g
+    let i = h + h
+    let j = i + i
+    return Content { text: j }
+}
+
+fn layout_program() int {
+    return layout_at("p-narrow", 110, expensive)
+}

@@ -1,0 +1,17 @@
+fn directory(ctx LayoutContext) Content {
+    let alpha = heading_page(ctx, "h-alpha")
+    let beta = heading_page(ctx, "h-beta")
+    let first = heading_number(ctx, "h-alpha")
+    let second = heading_number(ctx, "h-beta")
+    return Content { text: "ALPHA PAGE " + alpha.to(Str) + " BETA PAGE " + beta.to(Str) + " ALPHA ORDER " + first.to(Str) + " BETA ORDER " + second.to(Str) }
+}
+
+fn folio(ctx LayoutContext) Content {
+    return Content { text: "LAYOUT FOLIO " + ctx.page.to(Str) + " OF " + ctx.total.to(Str) }
+}
+
+fn layout_program() int {
+    let front = layout_at("p-directory", 300, directory)
+    let rear = layout_at("p-wide", 300, directory)
+    return layout_footer(folio)
+}

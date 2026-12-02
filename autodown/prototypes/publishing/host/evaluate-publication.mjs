@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { encodeDocWire, encodeRequest } from './wire.mjs';
@@ -16,7 +18,61 @@ export function publicationInputs(doc, opts, styles) {
   };
 }
 
-export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy', { signal, onRaw, sourceOrigins = false } = {}) {
+function checkerPath() {
+  const configured = process.env.PLAN086_LAYOUT_CHECKER;
+  if (!configured) throw Object.assign(new Error('Set PLAN086_LAYOUT_CHECKER to the prepared ACE layout checker executable'), { code: 'E_LAYOUT_CHECKER' });
+  return path.resolve(configured);
+}
+
+async function checkerDigest(bin) {
+  try {
+    return createHash('sha256').update(await readFile(bin)).digest('hex');
+  } catch (cause) {
+    throw Object.assign(new Error('Cannot read the prepared ACE layout checker', { cause }), { code: 'E_LAYOUT_CHECKER', details: { bin } });
+  }
+}
+
+export async function layoutCheckerFingerprint() {
+  return checkerDigest(checkerPath());
+}
+
+async function evaluateLayout({ file, source, checker }, signal) {
+  const bin = checkerPath();
+  const fingerprint = await checkerDigest(bin);
+  if (checker !== undefined && checker !== fingerprint) {
+    throw Object.assign(new Error('ACE layout checker changed before compilation; resubmit the revision'), { code: 'E_LAYOUT_CHECKER' });
+  }
+  signal?.throwIfAborted();
+  if (typeof source !== 'string' || Buffer.byteLength(source) > 64 * 1024) {
+    throw Object.assign(new Error('Layout source exceeds the 64 KiB byte budget'), {
+      code: 'E_LAYOUT_CALLBACK_UNSUPPORTED', details: { range: { file, start: 0, end: 0 }, reason: 'source byte budget', supported: 'single checked layout module up to 64 KiB' },
+    });
+  }
+  const result = await new Promise((resolve) => {
+    const child = execFile(bin, [file], { signal, windowsHide: true, encoding: 'utf8', timeout: 5000, maxBuffer: 2 * 1024 * 1024 },
+      (error, stdout, stderr) => resolve({ error, stdout, stderr }));
+    child.stdin?.on('error', () => {}); // Failed/aborted child is reported by execFile.
+    child.stdin?.end(source);
+  });
+  signal?.throwIfAborted();
+  if (result.error || await checkerDigest(bin) !== fingerprint) {
+    throw Object.assign(new Error('ACE layout checker failed or changed during compilation'), {
+      code: 'E_LAYOUT_CHECKER', details: { file, exit: result.error?.code ?? null, stderr: result.stderr.slice(-2000) },
+    });
+  }
+  let envelope;
+  try { envelope = JSON.parse(result.stdout); } catch (cause) {
+    throw Object.assign(new Error('ACE layout checker returned invalid JSON', { cause }), { code: 'E_LAYOUT_CHECKER' });
+  }
+  if (envelope?.ok !== true || !envelope.layout) {
+    throw Object.assign(new Error(envelope?.error?.message ?? 'ACE layout checker returned no program'), {
+      code: envelope?.error?.code ?? 'E_LAYOUT_CHECKER', details: envelope?.error?.details ?? { file },
+    });
+  }
+  return { layout: envelope.layout, layoutChecker: fingerprint };
+}
+
+export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy', { signal, onRaw, sourceOrigins = false, layout } = {}) {
   const bin = process.env.PLAN082_AUTO || 'auto';
   const started = performance.now();
   const result = await new Promise((resolve) => {
@@ -61,5 +117,11 @@ export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy',
       code: envelope.error?.code ?? 'E_TEMPLATE', details: { from: 'auto templates/main.at' },
     });
   }
-  return { auto, publication: validatePublication(envelope.publication) };
+  if (Object.hasOwn(envelope.publication ?? {}, 'layout')) {
+    throw Object.assign(new Error('Layout IR must come from the checked Auto layout compiler'), { code: 'E_LAYOUT_CHECKER' });
+  }
+  const publication = validatePublication(envelope.publication);
+  if (!layout) return { auto, publication, layoutChecker: null };
+  const compiled = await evaluateLayout(layout, signal);
+  return { auto, publication: validatePublication({ ...publication, layout: compiled.layout }), layoutChecker: compiled.layoutChecker };
 }

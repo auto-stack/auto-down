@@ -444,5 +444,60 @@ Windows ACE AV + AGE/Iced 的直接窗口正例可以构建模板控制树、接
 随后对同一会话协议执行打开、编辑、滚动、缩放定位和关闭重开的全链验证。
 RQ 与 A2R GUI 属独立接入面。Auto 模板按 §20 使用已验旧版路径。
 
-PLAN-086 可复用冻结版本的排版结果、位置和诊断边界。布局回调若引入测量和迭代，
-需在新版本确认收敛后才推进预览与导出版本。
+## 26. 排版前与延迟布局（PLAN-086）
+
+| 阶段 | 输入与执行方 | 边界 |
+| --- | --- | --- |
+| 排版前 | `.ad` 与普通 Auto 模板；模板执行端仍按 §20 选择 | 文档解析、视图/编号投影、样式合并和资源准备。模板不能自己提交布局 IR。 |
+| 布局编译 | 可选的普通 Auto `.at` 伴随文件；ACE 的受检语言前端 | 按已绑定的定义、实参与捕获身份分析布局子集，将可移植行为降为内部 `LayoutExpr` 数据。伴随模块不执行，不解释 Auto 源字符串。 |
+| 分页布局 | Typst 的 `context`、`layout`、`measure`、`query`、`counter` | 在每次实际放置时求值，可因位置或大小产生不同内容；没有从 Typst 进入 Auto 或宿主的回调。 |
+
+`publish.mjs` 与 `preview.mjs` 均接受 `--layout <file.at>`，省略时保持现有模板路径。
+有布局源时，先在出版原型目录显式准备 debug/incremental 检查器：
+`node scripts/prepare-layout-checker.mjs <auto-lang checkout> <dedicated output directory>`，
+将输出的可执行路径设置为 `PLAN086_LAYOUT_CHECKER`。出版和预览不会触发构建。
+这条 ACE 编译路径与 `--auto-engine` 选择的预排版执行端独立。
+
+文件入口为无参 `fn layout_program() int`。入口可绑定只读常量或函数值，
+用 `let` 或最终 `return` 登记 `layout_at(target Str, width int, f fn(LayoutContext) Content)`，
+`layout_footer(f fn(LayoutContext) Content)` 最多一次；登记本身返回零，也可用 `return 0` 结束。
+`target` 是正文的语义段落 ID，实际内容与呈现中须唯一；同一段落可登记多个放置。
+所请求宽度为 1–1000 pt，在段落之后的独立块中以实际可用栏宽为上限。
+支持普通文章与书籍视图；新闻跨栏及幻灯片不在此切片内。`Content { text: ... }` 只构造纯文本，
+不能注入 Typst 代码、动态标题、目录项或其它可查询语义对象。
+
+## 27. LayoutContext、可移植回调与编号（PLAN-086）
+
+| 能力 | 本切片 |
+| --- | --- |
+| 值与控制 | `int`（i32）、布尔、字符串、纯文本 `Content`、不可变局部、分支、整型加减乘与比较、整型/布尔相等、布尔短路、整数显示与字符串拼接。整数溢出失败。 |
+| 函数值与捕获 | 名称引用或普通 Auto 闭包。只允许检查后可证明为冻结、拥有的标量捕获；普通或间接函数调用、全局读取、借用/可变捕获、赋值、循环、IO 与网络不进入布局。 |
+| 尺寸与样式 | `ctx.width` 读取实际块宽度。`measure_height(ctx, content)` 用实际块宽和继承文本样式测量纯 `Content` 的高度。点数向下取整。可以通过放置样式产生不同结果，无任意样式枚举 API。页脚不支持宽度、测量。 |
+| 页码及总页数 | `ctx.page`、`ctx.total` 读 Typst 当前和最终的逻辑页计数；没有自定义页脚登记时保留原编号设置。 |
+| 位置与编号 | `heading_page(ctx, target)` 查唯一呈现标题的真实 Typst 标签和该位置的逻辑页码，`heading_number(ctx, target)` 按最终出版树的逻辑标题顺序从 1 编号。目标须为静态 ID，不执行动态 Typst 查询表达式，不以回调次数计数。 |
+
+`pub.layout.version = 1` 是内部的数据契约，含表达式、段落放置及可选页脚。
+可复用表达式仍在每个放置环境独立求值。CLI 报告的 `layout_evidence` 与预览的
+`display.layoutEvidence` 来自 Typst 的重新求值证据，而非预排版伪造。
+段落行记录目标 ID、宿主 occurrence、零基登记序号 `placement`、实际宽度和输出文本；
+页脚行记录页码、总页数和输出文本。证据不是新的反向来源锚点。
+
+## 28. 有界失败与版本提交（PLAN-086）
+
+ACE 语言拒绝为 `E_LAYOUT_CHECK`；能力拒绝为 `E_LAYOUT_CALLBACK_UNSUPPORTED`，
+附文件及源 UTF-8 字节半开区间、原因和该阶段的支持范围。仅编译已绑定的可信布局 API。
+源码最多 64 KiB；回调编译限制深度、表达节点与捕获，登记最多 24 个（含页脚）。
+发射前重验 IR 形状、类型与预算；逐表达式的纯文本展开最多 4096 UTF-8 字节。
+`PLAN086_TYPST_TIMEOUT_MS` 和 `PLAN086_PREVIEW_WORKER_TIMEOUT_MS` 默认 30000 ms。
+`E_LAYOUT_TIMEOUT` 不再执行该请求；Typst 的不收敛警告作为 `E_LAYOUT_NONCONVERGENCE` 拒绝，
+不在外层循环试到成功。CLI 的局部 PDF 仅在编译、收敛、证据成功后提交。
+
+预览仅从初始已配置的文件接受伴随源码，提交可带该文件的 `layoutText` 草稿，
+省略则重读磁盘。revision 冻结文件身份、源码散列与检查器可执行文件散列；每次成功分页后
+才能推进接受版本。失败既不推进接受状态，也不能将旧 PDF 导出为失败版本。
+若工作进程超时，终止并回收工作进程、清理失败产物、从磁盘重开最后成功的 PDF。
+同一已接受 revision 的 PDF 直接用于导出；CLI 与预览比较延迟布局语义证据，
+不同 Typst 分发包不承诺产出相同 PDF 字节。
+
+本切片不是普通 Auto 或 Typst 的完整表达力对齐，也不包含任意 Typst 包、动态查询节点、
+回调宿主桥接、原生预览 UI 接入或自研排版后端。依赖扩展须另立合同。

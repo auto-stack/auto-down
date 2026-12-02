@@ -467,6 +467,10 @@ fn seg_of_fields(f []str) InlineSeg {
 // ---------------------------------------------------------------------------
 
 fn parse_doc(wire str) DocParse {
+    return parse_doc_with_sources(wire, 0)
+}
+
+fn parse_doc_with_sources(wire str, include_sources int) DocParse {
     let lines = wire.split("\n")
     if lines.len() < 2 {
         return dp_err("E_DOC_WIRE_LINE", "document wire is empty")
@@ -682,6 +686,9 @@ fn parse_doc(wire str) DocParse {
                 return dp_err("E_DOC_WIRE_LINE", "unknown wire line tag: " + tag)
             }
         }
+    }
+    if include_sources == 0 {
+        return dp_ok(Doc(DocMeta(title, authors, abstract, lang, source), blocks))
     }
     var ordered []DocBlock = []
     for parsed in blocks {

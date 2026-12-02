@@ -4,6 +4,7 @@
 //   PLAN083_WIRE    doc.wire 内容
 //   PLAN083_REQUEST request.txt 内容
 //   PLAN083_STYLES  styles.wire 内容（文档规则/显式属性，可为空）
+//   PLAN085_SOURCE_ORIGINS  预览请求置 1 以保留原文块槽位
 // 输出：publication JSON 信封打印到 stdout（宿主捕获写盘）。
 //
 // 为什么不经 file 模块读写：本机 auto 构建存在确定性 VM 缺陷——入口文件 use file
@@ -12,7 +13,7 @@
 // PLAN-083 记录）。因此整个 Auto 调用图不导入 file，I/O 由宿主承担。
 
 use env: get
-use ir: parse_doc, parse_options, json_publication, json_error
+use ir: parse_doc_with_sources, parse_options, json_publication, json_error
 use render: build_and_finalize
 
 fn main() {
@@ -24,7 +25,11 @@ fn main() {
         print(json_error(parsed_options.code, parsed_options.message))
         return
     }
-    let parsed_doc = parse_doc(wire)
+    var include_sources = 0
+    if get("PLAN085_SOURCE_ORIGINS") == "1" {
+        include_sources = 1
+    }
+    let parsed_doc = parse_doc_with_sources(wire, include_sources)
     if parsed_doc.ok == 0 {
         print(json_error(parsed_doc.code, parsed_doc.message))
         return

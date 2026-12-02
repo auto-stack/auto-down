@@ -16,11 +16,11 @@ export function publicationInputs(doc, opts, styles) {
   };
 }
 
-export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy', { signal, onRaw } = {}) {
+export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy', { signal, onRaw, sourceOrigins = false } = {}) {
   const bin = process.env.PLAN082_AUTO || 'auto';
   const started = performance.now();
   const result = await new Promise((resolve) => {
-    execFile(bin, [entry], {
+    const child = execFile(bin, [entry], {
       cwd, signal, windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
       env: {
         ...process.env,
@@ -29,8 +29,11 @@ export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy',
         PLAN083_WIRE: inputs.wire,
         PLAN083_REQUEST: inputs.request,
         PLAN083_STYLES: inputs.stylesWire,
+        PLAN085_SOURCE_ORIGINS: sourceOrigins ? '1' : '0',
       },
     }, (error, stdout, stderr) => resolve({ error, stdout, stderr }));
+    // All script inputs travel via environment variables. The ACE lane reads to EOF.
+    child.stdin?.end();
   });
   signal?.throwIfAborted();
   if (result.error) {

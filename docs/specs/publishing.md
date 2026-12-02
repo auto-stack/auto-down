@@ -422,8 +422,8 @@ Pillow 12.3.0（MIT-CMU）。[typst-py](https://github.com/messense/typst-py)
 
 正文来源由现有强解析器的块扫描产生，映射保留 frontmatter 偏移、CRLF 和 Unicode。
 源范围采用半开区间，同时提供原文 UTF-8 字节与 UTF-16 编辑器单位。IR 的 NodeId
-用于语义身份，OccurrenceId 用于定位具体出现。IR 的 `source_index` 为适配后输入块的零基位置，
-投影和模板复用时随块保留，可在重复 ID 下区分真实来源。模板合成块省略这一字段。
+用于语义身份，OccurrenceId 用于定位具体出现。预览请求的 IR 用 `source_index` 保存适配后输入块的零基位置，
+投影和模板复用时随块保留，可在重复 ID 下区分真实来源。模板合成块和默认单次出版 IR 沿用原有块负载。
 安置后的 Typst anchor 记录真实页号和
 左上角起算的 pt 坐标，并附生成 Typst 的范围，便于将页面与源文件关联。
 浮动图和公式按 Typst 最终标签位置定位。Typst 标签用 occurrence 编码，复用节点可独立查询。

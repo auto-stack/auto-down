@@ -355,7 +355,7 @@ export class PreviewSession {
       await rm(directory, { recursive: true, force: true });
       await mkdir(directory, { recursive: true });
       await Promise.all(Object.entries(files).map(([name, body]) => writeFile(path.join(directory, name), body)));
-      return evaluatePublication(path.join(directory, 'main.at'), directory, inputs, this.autoEngine, { signal });
+      return evaluatePublication(path.join(directory, 'main.at'), directory, inputs, this.autoEngine, { signal, sourceOrigins: true });
     });
     timings.auto = { ms: elapsed(start), hit: evaluated.hit };
     const { publication } = evaluated.value;

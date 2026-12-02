@@ -1,9 +1,10 @@
 # 出版原型合同（PLAN-082 / PLAN-083 / PLAN-084 / publication-prototype-v2）
 
 > 状态：原型交付（082：2026-11-14；083 样式与呈现规则：2026-11-17；084 五类模板与
-> 编号/引用/脚注/公式/资源语义：2026-11-22；085 分页预览与块级定位：2026-12-02）。本文件记录**已交付的原型合同与边界**，
-> 不是最终产品规范；目标设计见 [Design 10](../designs/10-autodown-publishing.md)，
-> 分页预览、版本隔离和块级定位见 §22–25。延迟布局由 PLAN-086 承接。
+> 编号/引用/脚注/公式/资源语义：2026-11-22；085 分页预览与块级定位：2026-12-02；
+> 086 有限延迟布局：2026-12-02）。本文件记录**已交付的原型合同与边界**，不是最终产品规范；
+> 目标设计见 [Design 10](../designs/10-autodown-publishing.md)。分页预览、版本隔离和块级定位
+> 见 §22–§25；受检 Auto 回调的有限延迟布局见 §26–§28。
 
 ## 1. 范围
 
@@ -14,17 +15,18 @@
 084 已交付（见 §17–§21）：五类输出形态（academic / office_book / press_book / news /
 lecture）、视图（article/book/newspaper/slides）、occurrence 与文档索引、引用/脚注/
 文献/公式/图片节点、资源清单与执行端矩阵。085 交付实时分页预览、版本隔离、块级
-双向定位和同版本 PDF 导出（§22–§25）。行内普通标记（加粗、斜体、行内代码）压平并诊断。
-字符级定位由后续编辑面承接，Auto 布局回调由 PLAN-086 承接。
+双向定位和同版本 PDF 导出（§22–§25）。086 交付可选的延迟布局：由普通 Auto 伴随文件
+提供受检回调，降为有限的布局表达式，在 Typst 分页时求值（§26–§28）。行内普通标记
+（加粗、斜体、行内代码）压平并诊断；字符级定位由后续编辑面承接。
 （083 已交付样式作用域、选择器及呈现规则，见 §11–§16。）
 
 ## 2. 入口
 
 | 命令 | 作用 |
 | --- | --- |
-| `node host/publish.mjs --source <ad> --template <academic\|office_book\|press_book\|news\|lecture> --out <dir>` | 一次出版运行；参数 `--view/--font-size/--columns/--paper/--margin/--header-text/--auto-engine` |
+| `node host/publish.mjs --source <ad> --template <academic\|office_book\|press_book\|news\|lecture> --out <dir> [--layout <file.at>]` | 一次出版运行；其它参数 `--view/--font-size/--columns/--paper/--margin/--header-text/--auto-engine`；可选布局源见 §26–§28 |
 | `node host/stitch-entry.mjs --mode a2r --out <entry.at>` | 多模块模板缝合为单文件薄入口（A2R 执行端适配，见 §20） |
-| `node host/preview.mjs --source <ad>` | 启动分页预览会话，依赖和能力见 §22–§25 |
+| `node host/preview.mjs --source <ad> [--layout <file.at>]` | 启动分页预览会话（§22–§25）；可选布局源及版本约束见 §26–§28 |
 | `node scripts/verify.mjs` | AC-01..AC-07 + S-01..S-07 + P-01..P-08 验收，产物 `out/verify/report.json` |
 | `node scripts/fetch-typst.mjs` | 准备固定版本 Typst CLI（0.15.1，sha256 校验；失败退回 `cargo install`） |
 
@@ -156,14 +158,14 @@ README/字体/冷热计时。历史测试数字不外推。
 
 ## 10. 与目标设计的差额
 
-| 设计能力 | 原型现状（085 后） |
+| 设计能力 | 原型现状（086 交付后） |
 | --- | --- |
 | Content 一等值与行内组合 | 块级模型 + 行内语义段（ref/cite/footnote/math/图片）；普通 mark 压平 + 诊断 |
 | 样式作用域/选择器/呈现规则 | 已交付（083 §11–§16）；显式属性按 occurrence 展开 |
 | 五类输出形态 | 已交付五模板（§21）；“办公”不宣称 DOCX、“演示”不宣称 PPTX |
 | 引用/脚注/文献/公式/图片 | 已交付标准节点（§18）；TeX dialect 具名拒绝 |
 | 实时预览、revision、双向定位 | 会话版本隔离、同版本导出及块级双向定位（§22–§25） |
-| 延迟布局与 Auto 回调 | 只用 Typst 内置 `context`/计数器（页码、目录、图表式编号），无 LayoutExpr |
+| 延迟布局与 Auto 回调 | 受检回调降为有限 `LayoutExpr`，由 Typst 原生上下文求值；不支持任意 Auto 回调或宿主回调桥接（§26–§28） |
 | 可编辑 Office 格式 | 无（PDF 输出，边界显式声明） |
 
 ## 11. 样式系统（PLAN-083 / style-system-v1）
@@ -336,8 +338,8 @@ bibliography 提示块一行一 key→文献条目（`E_BIB_ENTRY`）；锚卡�
 | bibliography | 文末编号节（`<bib-键>` label），引用上标 `[n]` 链接 | 声明顺序 [1..n]；固定输入格式/风格，不宣称 CSL 兼容 |
 | ref | `#ref(<label>)`（display 作 supplement） | 无编号模板（news 章节、lecture 分镜）退化为 `#link(<label>)[显示]`——语义 ID 与 label 保留 |
 
-编号一律映射 Typst 内置机制并按**出版树（内容）顺序**推进（模板前言使正文编号后移，
-AC-02/P-02 断言）；任意 Auto 上下文回调不在本批（086）。
+上述 PLAN-084 节点编号映射 Typst 内置机制并按**出版树（内容）顺序**推进（模板前言使正文编号后移，
+AC-02/P-02 断言）。PLAN-086 的受限位置查询与标题顺序读取见 §27，不改变上述节点编号机制。
 
 ## 19. 资源清单与公式 dialect（PLAN-084）
 
@@ -442,7 +444,8 @@ Windows ACE AV + AGE/Iced 的直接窗口正例可以构建模板控制树、接
 受检图像事件传给源码定位，现阶段采用浏览器壳承接页面显示、滚动、缩放及输入。
 切回原生前，由 AutoUI 的 AGE 受检渲染面复验带图像局部坐标及帧版本的命中事件，
 随后对同一会话协议执行打开、编辑、滚动、缩放定位和关闭重开的全链验证。
-RQ 与 A2R GUI 属独立接入面。Auto 模板按 §20 使用已验旧版路径。
+RQ 与 A2R GUI 属独立接入面。Auto 模板按 §20 使用已验旧版路径。PLAN-086 在此会话版本
+协议上接入可选布局源；相关的失败、恢复及导出约束见 §28。
 
 ## 26. 排版前与延迟布局（PLAN-086）
 

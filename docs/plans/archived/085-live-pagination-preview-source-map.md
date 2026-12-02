@@ -227,3 +227,8 @@ V-13 来源槽位与投影 1.113s。本轮未增加新用例。
 当前主检出既有 engine `dist/.dist-stamp` 构建于 2026-11-22，stamp `237505cb…`，
 与此版 parser 源 stamp `88c5651c…` 不同。主检出 smoke 使用与源码绑定的临时解析器。
 预览壳为独立本机原型，用户运行前按 README 准备 engine 与预览依赖。
+
+| 日期 | 记录 |
+| --- | --- |
+| 2026-12-02 | stage: merge / PLAN-085:r2 / outcome: pass / prepared/landed/canonical_verified: `f800b9b`，快进；发布规范和主检出 smoke 证据见上 / archived: `335c04e`，status archived + completion_kind delivered，7/7，七个归档内链接和三个导航入口已核对 / cleaned: 再次 `wt-guard.ps1` clean，`git worktree remove` 和 `git branch -d` 完成，空组移除；AutoDown 的 `plan-085/auto-down` 7,849 文件、338,731,420 字节送入 Windows 回收站，登记 `auto-down/PLAN-085`，同号其他仓库 scope 保留 / landing: 主检出 2 页、40 锚点、同版本 PDF 哈希核对通过；既有 engine 构建 2026-11-22，重建要求见运行说明 / batch: 本仓无 auto-lang 批量门 |
+| 2026-12-02 | stage: goal / plan_id: PLAN-085 / plan_revision: r2 / round: 8 / from: merge / to: done / status: archived / outcome: pass / worktree: removed / commit: f800b9b（交付）+ 335c04e（归档） / next: done |

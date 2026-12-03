@@ -6,6 +6,7 @@ mod files;
 mod import_export;
 mod index;
 mod agenda_gen;
+mod ape;
 mod links;
 mod links_gen;
 mod parser;
@@ -120,6 +121,9 @@ async fn main() {
         .route("/api/blocks/{title}/{id}", get(blocks::get_block_in_page))
         // Unlinked references
         .route("/api/unlinked/{title}", get(unlinked::get_unlinked_refs))
+        // APE host endpoints (PLAN-1198)
+        .route("/api/ape/status", get(ape::get_status))
+        .route("/api/ape/outline/{*path}", get(ape::get_outline))
         .layer(
             CorsLayer::new()
                 .allow_origin(Any)

@@ -1,0 +1,12 @@
+name: "jade-garden"
+title: "Jade Garden"
+title_zh: "玉圃"
+version: "0.1.0"
+scene: "ui"
+front_port: 17300
+back_port: 17301
+daemon: "jade-garden"
+
+dep themes {
+    path: "vendor/themes"
+}

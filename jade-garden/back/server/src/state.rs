@@ -51,6 +51,12 @@ impl AppState {
     }
 
     fn default_config_path() -> PathBuf {
+        if let Ok(ov) = std::env::var("JADE_GARDEN_CONFIG_PATH") {
+            let trimmed = ov.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed);
+            }
+        }
         // Store config next to the executable / in the crate root during dev.
         std::env::current_exe()
             .ok()

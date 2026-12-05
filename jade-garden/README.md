@@ -74,7 +74,15 @@ The axum layer is thin shells (`*_impl` + route fns); the logic lives in the
 `.at` single sources and reaches the shell through the emitted `*_gen.rs`
 modules (`node gen.mjs` in `back/auto` regenerates everything).
 
-### Desktop (VM / iced)
+### Desktop (ACE package lane)
+
+```bash
+python tests/ace_acceptance.py -v
+```
+
+`front/ace/` provides the checked ACE desktop package (`pac.at` + `src/back/api.at` + `src/front/app.at`) talking to `back/server/target/release/jade-garden-back` (`JADE_GARDEN_PORT` / `JADE_GARDEN_CONFIG_PATH`).
+
+### Desktop (VM / iced — historical)
 
 ```bash
 cd jade-garden/front/desktop

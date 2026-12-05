@@ -1,0 +1,325 @@
+// jade-garden/front/ace/src/back/api.at — Checked ACE backend contract for Jade Garden.
+
+pub type HealthRes {
+    ok bool
+    error str
+}
+
+pub type WorkspaceRes {
+    ok bool
+    root str
+    wiki_dir str
+    error str
+}
+
+pub type FileItem {
+    name str
+    path str
+    is_dir bool
+}
+
+pub type FileListRes {
+    ok bool
+    items List<FileItem>
+    error str
+}
+
+pub type OpRes {
+    ok bool
+    path str
+    error str
+}
+
+pub type WikiDocRes {
+    ok bool
+    path str
+    title str
+    body str
+    error str
+}
+
+pub type SearchItem {
+    path str
+    title str
+}
+
+pub type SearchRes {
+    ok bool
+    items List<SearchItem>
+    error str
+}
+
+fn daemon_base() str {
+    let ov = Env.get("JADE_GARDEN_DAEMON")
+    if ov != "" {
+        return ov
+    }
+    return "http://127.0.0.1:17301"
+}
+
+fn quote_json(s str) str {
+    var escaped = s.replace("\\", "\\\\")
+    escaped = escaped.replace("\"", "\\\"")
+    escaped = escaped.replace("\n", "\\n")
+    escaped = escaped.replace("\r", "\\r")
+    escaped = escaped.replace("\t", "\\t")
+    return "\"" + escaped + "\""
+}
+
+fn unquote(s str) str {
+    if s == "null" {
+        return ""
+    }
+    if s.len() >= 2 && s.starts_with("\"") && s.ends_with("\"") {
+        let inner = s.substr(1, s.len() - 2)
+        var out = inner.replace("\\n", "\n")
+        out = out.replace("\\r", "\r")
+        out = out.replace("\\t", "\t")
+        out = out.replace("\\\"", "\"")
+        out = out.replace("\\\\", "\\")
+        return out
+    }
+    return s
+}
+
+fn norm_rel_path(p str) str {
+    var s = p.replace("\\", "/")
+    loop {
+        if !s.starts_with("/") {
+            break
+        }
+        s = s.substr(1, s.len() - 1)
+    }
+    return s
+}
+
+fn extract_error(body str, fallback str) str {
+    if body != "" && json.type_of(body) == "object" {
+        let e = unquote(json.get(body, "error"))
+        if e != "" {
+            return e
+        }
+    }
+    if body != "" {
+        return body
+    }
+    return fallback
+}
+
+#[api(method = "GET", path = "/api/daemonHealth")]
+pub fn daemonHealth() HealthRes {
+    let res = http.get(daemon_base() + "/api/health")
+    let st = res.status()
+    if st >= 200 && st < 300 {
+        return HealthRes { ok: true, error: "" }
+    }
+    return HealthRes { ok: false, error: "daemon unreachable" }
+}
+
+#[api(method = "GET", path = "/api/getWorkspace")]
+pub fn getWorkspace() WorkspaceRes {
+    let res = http.get(daemon_base() + "/api/workspace")
+    let st = res.status()
+    let body = res.body()
+    if st < 200 || st >= 300 {
+        return WorkspaceRes { ok: false, root: "", wiki_dir: "", error: extract_error(body, "daemon unreachable") }
+    }
+    if json.type_of(body) != "object" {
+        return WorkspaceRes { ok: false, root: "", wiki_dir: "", error: "invalid workspace response" }
+    }
+    return WorkspaceRes {
+        ok: true,
+        root: unquote(json.get(body, "root")),
+        wiki_dir: unquote(json.get(body, "wiki_dir")),
+        error: "",
+    }
+}
+
+#[api(method = "POST", path = "/api/openWorkspace")]
+pub fn openWorkspace(root str) WorkspaceRes {
+    let payload = "{\"root\":" + quote_json(root) + "}"
+    let res = http.post(daemon_base() + "/api/workspace/open", payload)
+    let st = res.status()
+    let body = res.body()
+    if st < 200 || st >= 300 {
+        return WorkspaceRes { ok: false, root: "", wiki_dir: "", error: extract_error(body, "failed to open workspace") }
+    }
+    if json.type_of(body) != "object" {
+        return WorkspaceRes { ok: false, root: "", wiki_dir: "", error: "invalid workspace response" }
+    }
+    return WorkspaceRes {
+        ok: true,
+        root: unquote(json.get(body, "root")),
+        wiki_dir: unquote(json.get(body, "wiki_dir")),
+        error: "",
+    }
+}
+
+#[api(method = "GET", path = "/api/listFiles")]
+pub fn listFiles() FileListRes {
+    let res = http.get(daemon_base() + "/api/files?recursive=true")
+    let st = res.status()
+    let body = res.body()
+    if st < 200 || st >= 300 {
+        return FileListRes { ok: false, items: [], error: extract_error(body, "failed to list files") }
+    }
+    if json.type_of(body) != "array" {
+        return FileListRes { ok: false, items: [], error: "invalid file list response" }
+    }
+    var items List<FileItem> = []
+    var stack List<str> = [body]
+    loop {
+        if stack.len() == 0 {
+            break
+        }
+        let cur = stack.pop()
+        let n = json.len(cur)
+        var i = 0
+        loop {
+            if i >= n {
+                break
+            }
+            let node = json.get_at(cur, i)
+            let p = norm_rel_path(unquote(json.get(node, "path")))
+            let name = unquote(json.get(node, "name"))
+            let is_dir = json.get(node, "is_dir") == "true"
+            items.push(FileItem { name: name, path: p, is_dir: is_dir })
+            let ch = json.get(node, "children")
+            if json.type_of(ch) == "array" && json.len(ch) > 0 {
+                stack.push(ch)
+            }
+            i = i + 1
+        }
+    }
+    return FileListRes { ok: true, items: items, error: "" }
+}
+
+#[api(method = "POST", path = "/api/createFile")]
+pub fn createFile(path str, is_dir bool) OpRes {
+    let rel = norm_rel_path(path)
+    let dir_flag = if is_dir { "true" } else { "false" }
+    let payload = "{\"path\":" + quote_json(rel) + ",\"is_dir\":" + dir_flag + "}"
+    let res = http.post(daemon_base() + "/api/files/create", payload)
+    let st = res.status()
+    let body = res.body()
+    if st < 200 || st >= 300 {
+        return OpRes { ok: false, path: rel, error: extract_error(body, "failed to create file") }
+    }
+    return OpRes { ok: true, path: rel, error: "" }
+}
+
+#[api(method = "POST", path = "/api/renameFile")]
+pub fn renameFile(old_path str, new_path str) OpRes {
+    let old_rel = norm_rel_path(old_path)
+    let new_rel = norm_rel_path(new_path)
+    let payload = "{\"old_path\":" + quote_json(old_rel) + ",\"new_path\":" + quote_json(new_rel) + "}"
+    let res = http.post(daemon_base() + "/api/files/rename", payload)
+    let st = res.status()
+    let body = res.body()
+    if st < 200 || st >= 300 {
+        return OpRes { ok: false, path: new_rel, error: extract_error(body, "failed to rename file") }
+    }
+    return OpRes { ok: true, path: new_rel, error: "" }
+}
+
+#[api(method = "POST", path = "/api/deleteFile")]
+pub fn deleteFile(path str) OpRes {
+    let rel = norm_rel_path(path)
+    let payload = "{\"path\":" + quote_json(rel) + "}"
+    let res = http.post(daemon_base() + "/api/files/delete", payload)
+    let st = res.status()
+    let body = res.body()
+    if st < 200 || st >= 300 {
+        return OpRes { ok: false, path: rel, error: extract_error(body, "failed to delete file") }
+    }
+    return OpRes { ok: true, path: rel, error: "" }
+}
+
+#[api(method = "POST", path = "/api/readWiki")]
+pub fn readWiki(path str) WikiDocRes {
+    let rel = norm_rel_path(path)
+    let res = http.get(daemon_base() + "/api/wiki/" + rel)
+    let st = res.status()
+    let body = res.body()
+    if st < 200 || st >= 300 {
+        return WikiDocRes { ok: false, path: rel, title: "", body: "", error: extract_error(body, "failed to read wiki") }
+    }
+    if json.type_of(body) != "object" {
+        return WikiDocRes { ok: false, path: rel, title: "", body: "", error: "invalid wiki response" }
+    }
+    let fm = json.get(body, "frontmatter")
+    var title = ""
+    if json.type_of(fm) == "object" {
+        title = unquote(json.get(fm, "title"))
+    }
+    return WikiDocRes {
+        ok: true,
+        path: rel,
+        title: title,
+        body: unquote(json.get(body, "body")),
+        error: "",
+    }
+}
+
+#[api(method = "POST", path = "/api/writeWiki")]
+pub fn writeWiki(path str, title str, body str) WikiDocRes {
+    let rel = norm_rel_path(path)
+    let payload = "{\"frontmatter\":{\"title\":" + quote_json(title) + "},\"body\":" + quote_json(body) + ",\"frontmatter_pairs\":[]}"
+    let res = http.post(daemon_base() + "/api/wiki/" + rel, payload)
+    let st = res.status()
+    let resp = res.body()
+    if st < 200 || st >= 300 {
+        return WikiDocRes { ok: false, path: rel, title: title, body: body, error: extract_error(resp, "failed to write wiki") }
+    }
+    if json.type_of(resp) != "object" {
+        return WikiDocRes { ok: false, path: rel, title: title, body: body, error: "invalid wiki save response" }
+    }
+    let fm = json.get(resp, "frontmatter")
+    var saved_title = title
+    if json.type_of(fm) == "object" {
+        let t = unquote(json.get(fm, "title"))
+        if t != "" {
+            saved_title = t
+        }
+    }
+    return WikiDocRes {
+        ok: true,
+        path: rel,
+        title: saved_title,
+        body: unquote(json.get(resp, "body")),
+        error: "",
+    }
+}
+
+#[api(method = "POST", path = "/api/searchPages")]
+pub fn searchPages(query str) SearchRes {
+    let q = query.replace(" ", "%20")
+    let res = http.get(daemon_base() + "/api/search/pages?q=" + q)
+    let st = res.status()
+    let body = res.body()
+    if st < 200 || st >= 300 {
+        return SearchRes { ok: false, items: [], error: extract_error(body, "search failed") }
+    }
+    if json.type_of(body) != "object" {
+        return SearchRes { ok: false, items: [], error: "invalid search response" }
+    }
+    let arr = json.get(body, "results")
+    if json.type_of(arr) != "array" {
+        return SearchRes { ok: false, items: [], error: "invalid search results" }
+    }
+    var items List<SearchItem> = []
+    let n = json.len(arr)
+    var i = 0
+    loop {
+        if i >= n {
+            break
+        }
+        let row = json.get_at(arr, i)
+        items.push(SearchItem {
+            path: norm_rel_path(unquote(json.get(row, "path"))),
+            title: unquote(json.get(row, "title")),
+        })
+        i = i + 1
+    }
+    return SearchRes { ok: true, items: items, error: "" }
+}

@@ -111,7 +111,7 @@ widget QueryBlockWidget(mode: str, node: Array<str>, ctx: Array<str>, final: boo
                     .loading = true
                     .error_text = ""
                     try {
-                        let res = run(.query_text).await
+                        let res = run(.query_text).wait
                         .results = normalizeQueryResults(res)
                     } catch (e) {
                         .error_text = errorMessage(e)
@@ -137,7 +137,7 @@ widget QueryBlockWidget(mode: str, node: Array<str>, ctx: Array<str>, final: boo
                     .loading = true
                     .error_text = ""
                     try {
-                        let res = run(.query_text).await
+                        let res = run(.query_text).wait
                         .results = normalizeQueryResults(res)
                     } catch (e) {
                         .error_text = errorMessage(e)

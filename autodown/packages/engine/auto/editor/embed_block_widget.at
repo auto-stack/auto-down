@@ -105,7 +105,7 @@ widget EmbedBlockWidget(mode: str, node: Array<str>, ctx: Array<str>, final: boo
                         .loading = true
                         .error_text = ""
                         try {
-                            var result = loader(.block_id).await
+                            var result = loader(.block_id).wait
                             .block = result
                             if !result {
                                 .error_text = "Block not found"
@@ -136,7 +136,7 @@ widget EmbedBlockWidget(mode: str, node: Array<str>, ctx: Array<str>, final: boo
                         .loading = true
                         .error_text = ""
                         try {
-                            var result = loader(.block_id).await
+                            var result = loader(.block_id).wait
                             .block = result
                             if !result {
                                 .error_text = "Block not found"

@@ -113,13 +113,13 @@ widget App {
 
     on {
         .Init -> {
-            var h = daemonHealth().await
+            var h = daemonHealth().wait
             if !h.ok {
                 .connected = false
                 .last_error = h.error
                 .status_msg = "Backend offline"
             } else {
-                var ws = getWorkspace().await
+                var ws = getWorkspace().wait
                 if !ws.ok {
                     .connected = false
                     .last_error = ws.error
@@ -129,7 +129,7 @@ widget App {
                     .workspace_root = ws.root
                     .last_error = ""
                     .status_msg = "Ready"
-                    var fl = listFiles().await
+                    var fl = listFiles().wait
                     if fl.ok {
                         .files = fl.items
                         .file_count = fl.items.len()
@@ -141,13 +141,13 @@ widget App {
         }
 
         .Reconnect -> {
-            var h = daemonHealth().await
+            var h = daemonHealth().wait
             if !h.ok {
                 .connected = false
                 .last_error = h.error
                 .status_msg = "Reconnect failed"
             } else {
-                var ws = getWorkspace().await
+                var ws = getWorkspace().wait
                 if !ws.ok {
                     .connected = false
                     .last_error = ws.error
@@ -158,7 +158,7 @@ widget App {
                     .last_error = ""
                     .reconnect_count = .reconnect_count + 1
                     .status_msg = "Reconnected"
-                    var fl = listFiles().await
+                    var fl = listFiles().wait
                     if fl.ok {
                         .files = fl.items
                         .file_count = fl.items.len()
@@ -166,7 +166,7 @@ widget App {
                         .last_error = fl.error
                     }
                     if .active_path != "" {
-                        var doc = readWiki(.active_path).await
+                        var doc = readWiki(.active_path).wait
                         if doc.ok {
                             .active_title = doc.title
                             .active_body = doc.body
@@ -178,7 +178,7 @@ widget App {
         }
 
         .OpenWorkspace(root) -> {
-            var ws = openWorkspace(root).await
+            var ws = openWorkspace(root).wait
             if !ws.ok {
                 .last_error = ws.error
                 .status_msg = "Open workspace failed"
@@ -187,7 +187,7 @@ widget App {
                 .workspace_root = ws.root
                 .last_error = ""
                 .status_msg = "Workspace opened"
-                var fl = listFiles().await
+                var fl = listFiles().wait
                 if fl.ok {
                     .files = fl.items
                     .file_count = fl.items.len()
@@ -198,7 +198,7 @@ widget App {
         }
 
         .RefreshFiles -> {
-            var fl = listFiles().await
+            var fl = listFiles().wait
             if fl.ok {
                 .files = fl.items
                 .file_count = fl.items.len()
@@ -213,14 +213,14 @@ widget App {
         }
 
         .CreateCollection(path) -> {
-            var r = createFile(path, true).await
+            var r = createFile(path, true).wait
             if !r.ok {
                 .last_error = r.error
                 .status_msg = "Create collection failed"
             } else {
                 .last_error = ""
                 .status_msg = "Collection created"
-                var fl = listFiles().await
+                var fl = listFiles().wait
                 if fl.ok {
                     .files = fl.items
                     .file_count = fl.items.len()
@@ -229,7 +229,7 @@ widget App {
         }
 
         .CreateArticle(path) -> {
-            var r = createFile(path, false).await
+            var r = createFile(path, false).wait
             if !r.ok {
                 .last_error = r.error
                 .status_msg = "Create article failed"
@@ -237,12 +237,12 @@ widget App {
                 .last_error = ""
                 .new_file_draft = ""
                 .status_msg = "Article created"
-                var fl = listFiles().await
+                var fl = listFiles().wait
                 if fl.ok {
                     .files = fl.items
                     .file_count = fl.items.len()
                 }
-                var doc = readWiki(r.path).await
+                var doc = readWiki(r.path).wait
                 if doc.ok {
                     .active_path = doc.path
                     .active_title = doc.title
@@ -253,7 +253,7 @@ widget App {
         }
 
         .OpenArticle(path) -> {
-            var doc = readWiki(path).await
+            var doc = readWiki(path).wait
             if !doc.ok {
                 .last_error = doc.error
                 .status_msg = "Open failed"
@@ -279,7 +279,7 @@ widget App {
 
         .SaveArticle -> {
             if .active_path != "" {
-                var res = writeWiki(.active_path, .active_title, .active_body).await
+                var res = writeWiki(.active_path, .active_title, .active_body).wait
                 if !res.ok {
                     .last_error = res.error
                     .status_msg = "Save failed"
@@ -297,7 +297,7 @@ widget App {
 
         .RenameArticle(new_path) -> {
             if .active_path != "" {
-                var r = renameFile(.active_path, new_path).await
+                var r = renameFile(.active_path, new_path).wait
                 if !r.ok {
                     .last_error = r.error
                     .status_msg = "Rename failed"
@@ -305,7 +305,7 @@ widget App {
                     .active_path = r.path
                     .last_error = ""
                     .status_msg = "Renamed"
-                    var fl = listFiles().await
+                    var fl = listFiles().wait
                     if fl.ok {
                         .files = fl.items
                         .file_count = fl.items.len()
@@ -315,7 +315,7 @@ widget App {
         }
 
         .DeleteArticle(path) -> {
-            var r = deleteFile(path).await
+            var r = deleteFile(path).wait
             if !r.ok {
                 .last_error = r.error
                 .status_msg = "Delete failed"
@@ -328,7 +328,7 @@ widget App {
                 }
                 .last_error = ""
                 .status_msg = "Deleted"
-                var fl = listFiles().await
+                var fl = listFiles().wait
                 if fl.ok {
                     .files = fl.items
                     .file_count = fl.items.len()
@@ -338,7 +338,7 @@ widget App {
 
         .Search(q) -> {
             .search_query = q
-            var sr = searchPages(q).await
+            var sr = searchPages(q).wait
             if !sr.ok {
                 .last_error = sr.error
             } else {

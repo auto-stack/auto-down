@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-ace-core = { path = "../../../../../auto-lang/experimental/ace/crates/core" }
+ace-core = { path = "../../../../../auto-lang/crates/core" }
 serde_json = "1"
 
 [profile.dev]

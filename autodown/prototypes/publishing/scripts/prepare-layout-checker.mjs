@@ -17,7 +17,7 @@ if (!aceCheckout || !output || process.argv.length !== 4) {
   throw new Error('Usage: node scripts/prepare-layout-checker.mjs <auto-lang checkout> <dedicated output directory>');
 }
 const ace = realpathSync(aceCheckout);
-const aceCore = realpathSync(path.join(ace, 'experimental/ace/crates/core'));
+const aceCore = realpathSync(path.join(ace, 'crates/core'));
 const slash = (name) => name.replaceAll('\\', '/');
 mkdirSync(output, { recursive: true });
 const destination = realpathSync(output);

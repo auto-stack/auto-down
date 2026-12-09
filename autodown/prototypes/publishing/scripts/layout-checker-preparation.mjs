@@ -13,8 +13,8 @@ const receiptVersion = 2;
 // ACE embeds grammar and standard-library files from outside the Cargo path
 // packages. Cargo also reads workspace manifests for dependency inheritance;
 // its consumer lockfile alone does not identify those source inputs.
-const aceSourceTrees = ['experimental/ace/grammars', 'stdlib/ace'];
-const aceWorkspaceManifests = ['Cargo.toml', 'experimental/ace/Cargo.toml'];
+const aceSourceTrees = ['grammars', 'stdlib/ace'];
+const aceWorkspaceManifests = ['Cargo.toml'];
 
 function treeDigest(root) {
   const hash = createHash('sha256');

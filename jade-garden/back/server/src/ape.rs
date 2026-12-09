@@ -81,20 +81,47 @@ impl AutoDownApeHost {
         let mut packages = Vec::new();
         if let Some(plugins) = raw.get("plugins").and_then(|v| v.as_object()) {
             for (id, record) in plugins {
-                let active = record.get("active");
+                let decl = record
+                    .get("active")
+                    .and_then(|a| a.get("declaration").or(Some(a)));
                 let str_field = |k: &str| {
-                    active
+                    decl
                         .and_then(|a| a.get(k))
                         .and_then(|v| v.as_str())
                         .unwrap_or_default()
                         .to_string()
                 };
+                let preferred_contrib = decl
+                    .and_then(|a| a.get("contributes").or_else(|| a.get("contributions")))
+                    .and_then(|v| v.as_array())
+                    .and_then(|items| {
+                        items
+                            .iter()
+                            .find(|c| c.get("point").and_then(|p| p.as_str()) == Some(OUTLINE_POINT))
+                            .or_else(|| items.first())
+                    });
+                let point = preferred_contrib
+                    .and_then(|c| c.get("point").and_then(|v| v.as_str()))
+                    .map(str::to_string)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| str_field("point"));
+                let suffix = preferred_contrib
+                    .and_then(|c| c.get("suffixes").and_then(|v| v.as_array()))
+                    .and_then(|arr| arr.first().and_then(|s| s.as_str()))
+                    .map(str::to_string)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| str_field("suffix"));
+                let language = preferred_contrib
+                    .and_then(|c| c.get("language").and_then(|v| v.as_str()))
+                    .map(str::to_string)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| str_field("language"));
                 packages.push(ApePackageStatus {
                     id: id.clone(),
                     version: str_field("version"),
-                    point: str_field("point"),
-                    suffix: str_field("suffix"),
-                    language: str_field("language"),
+                    point,
+                    suffix,
+                    language,
                     authorized: catalog.is_authorized(id).unwrap_or(false),
                     generation: record
                         .get("generation")
@@ -114,8 +141,8 @@ impl AutoDownApeHost {
     pub fn outline(&self, suffix: &str, text: &str) -> Result<ApeOutlineResponse, auto_ape::Error> {
         let catalog = self.store.catalog()?;
         let revision = catalog.revision();
-        let selected = match catalog.select_for_point(OUTLINE_POINT, suffix) {
-            Ok(Some(pair)) => pair,
+        let selected = match catalog.select_contribution(OUTLINE_POINT, suffix) {
+            Ok(Some(triple)) => triple,
             Ok(None) | Err(auto_ape::Error::Permission(_)) => {
                 return Ok(ApeOutlineResponse {
                     host: HOST_ID,
@@ -128,10 +155,10 @@ impl AutoDownApeHost {
             }
             Err(err) => return Err(err),
         };
-        let (package, generation) = selected;
+        let (package, contrib, generation) = selected;
         self.registry.verify_package(HOST_ID, package)?;
-        let bytes = self.store.read_payload(package)?;
-        let provider = OutlineProvider::prepare(package.payload(), &bytes)?;
+        let bytes = self.store.read_contribution_payload(package, &contrib)?;
+        let provider = OutlineProvider::prepare(contrib.payload, &bytes)?;
         let raw_items = provider.outline(text)?;
         let items = raw_items
             .into_iter()
@@ -329,5 +356,110 @@ mod tests {
             .select_for_point(OUTLINE_POINT, ".md")
             .unwrap()
             .is_some());
+    }
+
+    #[test]
+    fn autodown_v2_auto_parser_package_e2e() {
+        let dir = tempfile::tempdir().unwrap();
+        let src_dir = dir.path().join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::write(
+            src_dir.join("syntax_v2.json"),
+            r#"{"words":[{"word":"TODO","category":"keyword"}],"line_comments":[],"string_delimiters":["`"],"highlight_numbers":true}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            src_dir.join("folding.json"),
+            r#"[{"strategy":"marker_pair","start_prefix":"```","end_prefix":"```","kind":"region"}]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            src_dir.join("outline.json"),
+            r#####"[{"prefix":"#### ","level":4,"strip_prefix":true},{"prefix":"### ","level":3,"strip_prefix":true},{"prefix":"## ","level":2,"strip_prefix":true},{"prefix":"# ","level":1,"strip_prefix":true}]"#####,
+        )
+        .unwrap();
+        let decl = src_dir.join("plugin.at");
+        std::fs::write(
+            &decl,
+            r#"{
+  schema: "ape.plugin/v2"
+  id: "auto.lang.autodown.e2e"
+  version: "0.1.0"
+  host: "autodown"
+  host_api: "1.0.0"
+  contributes: [
+    { id: "syntax", point: "editor.syntax/v2", payload: "resource", file: "syntax_v2.json", language: "autodown", suffixes: [".md", ".ad"] }
+    { id: "folding", point: "editor.folding/v1", payload: "resource", file: "folding.json", language: "autodown", suffixes: [".md", ".ad"] }
+    { id: "outline", point: "editor.outline/v1", payload: "resource", file: "outline.json", language: "autodown", suffixes: [".md", ".ad"] }
+  ]
+}
+"#,
+        )
+        .unwrap();
+        let pkg_v2 = dir.path().join("autodown-v2.apepkg");
+        auto_ape::store::pack_apepkg(&decl, &src_dir, &pkg_v2).unwrap();
+
+        let root = dir.path().join("ape-root");
+        let store = PackageStore::for_host(&root, HOST_ID).unwrap();
+        auto_ape::sideload_apepkg(&store, 0, &pkg_v2, |pkg, _| {
+            ExtensionRegistry::autodown_default().verify_package(HOST_ID, pkg)
+        })
+        .unwrap();
+
+        let host = AutoDownApeHost::new(&root).unwrap();
+        let status = host.status().unwrap();
+        assert_eq!(status.packages.len(), 1);
+        assert_eq!(status.packages[0].id, "auto.lang.autodown.e2e");
+        assert_eq!(status.packages[0].point, OUTLINE_POINT);
+        assert_eq!(status.packages[0].suffix, ".md");
+        assert_eq!(status.packages[0].language, "autodown");
+
+        let resp = host
+            .outline(".md", "# 一级\n正文\n## 二级\n### 三级\n#### 四级\n")
+            .unwrap();
+        assert_eq!(resp.package.as_deref(), Some("auto.lang.autodown.e2e"));
+        assert_eq!(resp.items.len(), 4);
+        assert_eq!(
+            resp.items
+                .iter()
+                .map(|i| (i.level, i.line, i.title.as_str()))
+                .collect::<Vec<_>>(),
+            vec![
+                (1, 0, "一级"),
+                (2, 2, "二级"),
+                (3, 3, "三级"),
+                (4, 4, "四级"),
+            ]
+        );
+
+        // When invoked with a real `auto-parser pack grammars/autodown --host autodown` artifact, verify end-to-end.
+        if let Some(real_pkg) = std::env::var_os("PLAN008_AUTODOWN_APEPKG") {
+            let real_root = dir.path().join("real-root");
+            let real_store = PackageStore::for_host(&real_root, HOST_ID).unwrap();
+            auto_ape::sideload_apepkg(&real_store, 0, std::path::Path::new(&real_pkg), |pkg, _| {
+                ExtensionRegistry::autodown_default().verify_package(HOST_ID, pkg)
+            })
+            .unwrap();
+            let real_host = AutoDownApeHost::new(&real_root).unwrap();
+            let real_status = real_host.status().unwrap();
+            assert_eq!(real_status.packages.len(), 1);
+            assert_eq!(real_status.packages[0].point, OUTLINE_POINT);
+            let real_outline = real_host
+                .outline(".md", "# Architecture\nbody\n## Parser\n### CST\n#### Node\n")
+                .unwrap();
+            assert_eq!(
+                real_outline
+                    .items
+                    .iter()
+                    .map(|i| (i.level, i.line, i.title.as_str()))
+                    .collect::<Vec<_>>(),
+                vec![
+                    (1, 0, "Architecture"),
+                    (2, 2, "Parser"),
+                    (3, 3, "CST"),
+                    (4, 4, "Node"),
+                ]
+            );
+        }
     }
 }

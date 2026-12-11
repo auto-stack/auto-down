@@ -103,6 +103,7 @@ def run_ace_jade_garden(
         env = os.environ.copy()
         env["JADE_GARDEN_DAEMON"] = f"http://127.0.0.1:{daemon_port}"
         env["AUTO_UI_ENGINE"] = engine
+        env["AUTO_UI_BACK_TOPOLOGY"] = "split"
         env["AUTO_UI_EVIDENCE_PATH"] = str(ev_path)
         env["AUTO_UI_HOLD_MS"] = str(hold_ms)
         env["AUTO_UI_MIN_FRAMES"] = str(min_frames)
@@ -145,6 +146,7 @@ class JadeGardenAceAcceptanceTests(unittest.TestCase):
     daemon_exit_code: int | None = None
 
     s1_rc: int
+    s1_out: str
     s1_err: str
     s1_states: dict
     guide_text_s1: str
@@ -248,7 +250,7 @@ class JadeGardenAceAcceptanceTests(unittest.TestCase):
                 "56:send:0:Search:Updated",
             ]
         )
-        cls.s1_rc, _, cls.s1_err, s1_ev = run_ace_jade_garden(
+        cls.s1_rc, cls.s1_out, cls.s1_err, s1_ev = run_ace_jade_garden(
             daemon_port=cls.daemon_port,
             script=s1_script,
             hold_ms=60000,
@@ -356,8 +358,10 @@ class JadeGardenAceAcceptanceTests(unittest.TestCase):
     def test_01_cold_boot_collection_and_article_read_write_persist(self) -> None:
         self.assertEqual(self.s1_rc, 0, f"session 1 failed:\n{self.s1_err}")
         self.assertEqual(self.s2_rc, 0)
-        self.assertIn("[back-proxy:checked-desktop] REQ GET /api/daemonHealth", self.s1_err)
-        self.assertIn("[back-proxy:checked-desktop] REQ POST /api/writeWiki", self.s1_err)
+        self.assertRegex(
+            self.s1_out + self.s1_err,
+            r"\[ace-desktop\] topology: split \(loopback http://127\.0\.0\.1:\d+/apps/checked-desktop\)",
+        )
         self.assertTrue(self.s1_states.get("connected"))
         self.assertEqual(self.s1_states.get("last_error"), "")
         self.assertGreaterEqual(self.s1_states.get("save_count", 0), 1)

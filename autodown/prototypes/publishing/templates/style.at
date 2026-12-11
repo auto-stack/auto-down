@@ -22,18 +22,18 @@
 // 值类型（未设置约定：StyLength.unit==""；Color.r<0；int 标志 -1；font 空表）
 // ---------------------------------------------------------------------------
 
-type StyLength {
+pub type StyLength {
     milli int
     unit str
 }
 
-type Color {
+pub type Color {
     r int
     g int
     b int
 }
 
-type TextStyle {
+pub type TextStyle {
     size StyLength
     weight int
     color Color
@@ -41,7 +41,7 @@ type TextStyle {
     font []str
 }
 
-type ParagraphStyle {
+pub type ParagraphStyle {
     justify int
     first_line_indent StyLength
     leading StyLength
@@ -50,7 +50,7 @@ type ParagraphStyle {
 }
 
 // 文档/结构属性：heading_numbering 的空串是合法值（不编号），用独立 set 标志区分未设置。
-type DocStyle {
+pub type DocStyle {
     heading_numbering str
     heading_numbering_set int
     chapter_pagebreak int
@@ -62,60 +62,60 @@ type DocStyle {
 // 单位工厂：整数定标（whole + milli 千分之一），全程整数运算——本机 auto 构建的
 // float 跨模块序列化路径存在不稳定损坏（cap-probe 1/5、style-dbg，2026-11-17 实测），
 // 样式值层不用 float。例：pt(11, 0)=11pt、cm(2, 200)=2.2cm、em(0, 640)=0.64em。
-fn pt(whole int, milli int) StyLength {
+pub fn pt(whole int, milli int) StyLength {
     return StyLength(whole * 1000 + milli, "pt")
 }
 
-fn mm(whole int, milli int) StyLength {
+pub fn mm(whole int, milli int) StyLength {
     return StyLength(whole * 1000 + milli, "mm")
 }
 
-fn cm(whole int, milli int) StyLength {
+pub fn cm(whole int, milli int) StyLength {
     return StyLength(whole * 1000 + milli, "cm")
 }
 
-fn in_len(whole int, milli int) StyLength {
+pub fn in_len(whole int, milli int) StyLength {
     return StyLength(whole * 1000 + milli, "in")
 }
 
-fn em(whole int, milli int) StyLength {
+pub fn em(whole int, milli int) StyLength {
     return StyLength(whole * 1000 + milli, "em")
 }
 
-fn pct(whole int, milli int) StyLength {
+pub fn pct(whole int, milli int) StyLength {
     return StyLength(whole * 1000 + milli, "%")
 }
 
-fn unset_length() StyLength {
+pub fn unset_length() StyLength {
     return StyLength(0, "")
 }
 
-fn rgb(r int, g int, b int) Color {
+pub fn rgb(r int, g int, b int) Color {
     return Color(r, g, b)
 }
 
-fn unset_color() Color {
+pub fn unset_color() Color {
     return Color(-1, -1, -1)
 }
 
-fn text_style(size StyLength, weight int, color Color, italic int, font []str) TextStyle {
+pub fn text_style(size StyLength, weight int, color Color, italic int, font []str) TextStyle {
     return TextStyle(size, weight, color, italic, font)
 }
 
-fn empty_text() TextStyle {
+pub fn empty_text() TextStyle {
     return TextStyle(unset_length(), -1, unset_color(), -1, [])
 }
 
-fn empty_para() ParagraphStyle {
+pub fn empty_para() ParagraphStyle {
     return ParagraphStyle(-1, unset_length(), unset_length(), unset_length(), unset_length())
 }
 
-fn empty_doc() DocStyle {
+pub fn empty_doc() DocStyle {
     return DocStyle("", -1, -1, unset_length(), "", -1)
 }
 
 // 示例：普通函数按参数产生 Style（AC-01）——基准字号加增量（milli）、加粗。
-fn emphasis(base StyLength, bump_milli int) TextStyle {
+pub fn emphasis(base StyLength, bump_milli int) TextStyle {
     return TextStyle(StyLength(base.milli + bump_milli, base.unit), 700, unset_color(), -1, [])
 }
 
@@ -123,28 +123,28 @@ fn emphasis(base StyLength, bump_milli int) TextStyle {
 // 校验（可定位：who = 规则名或显式条目 id；prop = 属性名）
 // ---------------------------------------------------------------------------
 
-type StyleCheck {
+pub type StyleCheck {
     ok int
     code str
     message str
 }
 
-fn sc_ok() StyleCheck {
+pub fn sc_ok() StyleCheck {
     return StyleCheck(1, "", "")
 }
 
-fn sc_err(code str, message str) StyleCheck {
+pub fn sc_err(code str, message str) StyleCheck {
     return StyleCheck(0, code, message)
 }
 
-fn is_length_unit(u str) bool {
+pub fn is_length_unit(u str) bool {
     if u == "pt" || u == "mm" || u == "cm" || u == "in" || u == "em" || u == "%" {
         return true
     }
     return false
 }
 
-fn check_length(who str, prop str, l StyLength) StyleCheck {
+pub fn check_length(who str, prop str, l StyLength) StyleCheck {
     if l.unit == "" {
         return sc_ok()
     }
@@ -157,7 +157,7 @@ fn check_length(who str, prop str, l StyLength) StyleCheck {
     return sc_ok()
 }
 
-fn hex_digit_value(c int) int {
+pub fn hex_digit_value(c int) int {
     if c >= 48 && c <= 57 {
         return c - 48
     }
@@ -170,7 +170,7 @@ fn hex_digit_value(c int) int {
     return -1
 }
 
-fn check_color(who str, prop str, c Color) StyleCheck {
+pub fn check_color(who str, prop str, c Color) StyleCheck {
     if c.r < 0 {
         return sc_ok()
     }
@@ -180,7 +180,7 @@ fn check_color(who str, prop str, c Color) StyleCheck {
     return sc_ok()
 }
 
-fn check_text(who str, t TextStyle) StyleCheck {
+pub fn check_text(who str, t TextStyle) StyleCheck {
     var c = check_length(who, "text.size", t.size)
     if c.ok == 0 {
         return c
@@ -200,7 +200,7 @@ fn check_text(who str, t TextStyle) StyleCheck {
     return sc_ok()
 }
 
-fn check_para(who str, p ParagraphStyle) StyleCheck {
+pub fn check_para(who str, p ParagraphStyle) StyleCheck {
     var c = check_length(who, "para.first_line_indent", p.first_line_indent)
     if c.ok == 0 {
         return c
@@ -223,7 +223,7 @@ fn check_para(who str, p ParagraphStyle) StyleCheck {
     return sc_ok()
 }
 
-fn check_doc(who str, d DocStyle) StyleCheck {
+pub fn check_doc(who str, d DocStyle) StyleCheck {
     var c = check_length(who, "doc.title_size", d.title_size)
     if c.ok == 0 {
         return c
@@ -241,15 +241,15 @@ fn check_doc(who str, d DocStyle) StyleCheck {
 }
 
 // "#f2f4f7" / "f2f4f7" / "#333" → Color；非法返回 ok=0
-type ColorParse {
+pub type ColorParse {
     ok int
     color Color
     message str
 }
 
-fn parse_hex_color(s str) ColorParse {
-    var h = s
-    if h.len() > 0 && h.char_at(0) == 35 {
+pub fn parse_hex_color(s str) ColorParse {
+    var h = s.clone()
+    if h.len() > 0 && h.char_at(0).to_codepoint() == 35 {
         h = h.sub(1, h.len())
     }
     let n = h.len()
@@ -259,7 +259,7 @@ fn parse_hex_color(s str) ColorParse {
     var digits []int = []
     var i = 0
     while i < n {
-        let v = hex_digit_value(h.char_at(i))
+        let v = hex_digit_value(h.char_at(i).to_codepoint())
         if v < 0 {
             return ColorParse(0, unset_color(), "bad hex digit in color: " + s)
         }
@@ -275,14 +275,14 @@ fn parse_hex_color(s str) ColorParse {
     return ColorParse(1, Color(r, g, b), "")
 }
 
-fn hex2(v int) str {
+pub fn hex2(v int) str {
     let digits = "0123456789abcdef"
     let hi = v / 16
     let lo = v - hi * 16
     return digits.sub(hi, hi + 1) + digits.sub(lo, lo + 1)
 }
 
-fn color_hex(c Color) str {
+pub fn color_hex(c Color) str {
     return "#" + hex2(c.r) + hex2(c.g) + hex2(c.b)
 }
 
@@ -290,7 +290,7 @@ fn color_hex(c Color) str {
 // 属性注册表（值类别用于 STYLEWIRE 解码与宿主能力核对；inherit 标记记录 v1 语义）
 // ---------------------------------------------------------------------------
 
-type PropDef {
+pub type PropDef {
     prop str
     group str
     kind str
@@ -300,7 +300,7 @@ type PropDef {
 
 // v1 继承说明：块级扁平模型中，inherit=1 的文本属性经作用域包含关系获得基值
 //（外层作用域规则同样作用于内层块）；行内层（mark 继承）属 084，不在本表内实现。
-fn prop_defs() []PropDef {
+pub fn prop_defs() []PropDef {
     var defs []PropDef = []
     defs.push(PropDef("text.size", "text", "length", "block", 1))
     defs.push(PropDef("text.weight", "text", "int", "block", 1))
@@ -321,17 +321,17 @@ fn prop_defs() []PropDef {
     return defs
 }
 
-fn find_prop(prop str) PropDef {
+pub fn find_prop(prop str) PropDef {
     let defs = prop_defs()
     for d in defs {
-        if d.prop == prop {
-            return d
+        if d.clone().prop == prop {
+            return d.clone()
         }
     }
     return PropDef("", "", "", "", 0)
 }
 
-fn prop_exists(prop str) bool {
+pub fn prop_exists(prop str) bool {
     return find_prop(prop).prop != ""
 }
 
@@ -339,7 +339,7 @@ fn prop_exists(prop str) bool {
 // 选择器（and/or 的子项限终端 kind：type/attr/id/role —— 本期不嵌套复合选择器）
 // ---------------------------------------------------------------------------
 
-type Selector {
+pub type Selector {
     kind str
     type_name str
     attr_key str
@@ -349,40 +349,40 @@ type Selector {
     parts []Selector
 }
 
-fn raw_sel(kind str, a str, b str, c str, d str, e str, parts []Selector) Selector {
+pub fn raw_sel(kind str, a str, b str, c str, d str, e str, parts []Selector) Selector {
     return Selector(kind, a, b, c, d, e, parts)
 }
 
-fn sel_all() Selector {
+pub fn sel_all() Selector {
     return raw_sel("all", "", "", "", "", "", [])
 }
 
-fn sel_type(type_name str) Selector {
+pub fn sel_type(type_name str) Selector {
     return raw_sel("type", type_name, "", "", "", "", [])
 }
 
-fn sel_attr(key str, value str) Selector {
+pub fn sel_attr(key str, value str) Selector {
     return raw_sel("attr", "", key, value, "", "", [])
 }
 
-fn sel_id(id str) Selector {
+pub fn sel_id(id str) Selector {
     return raw_sel("id", "", "", "", id, "", [])
 }
 
-fn sel_role(role str) Selector {
+pub fn sel_role(role str) Selector {
     return raw_sel("role", "", "", "", "", role, [])
 }
 
-fn sel_and(parts []Selector) Selector {
+pub fn sel_and(parts []Selector) Selector {
     return raw_sel("and", "", "", "", "", "", parts)
 }
 
-fn sel_or(parts []Selector) Selector {
+pub fn sel_or(parts []Selector) Selector {
     return raw_sel("or", "", "", "", "", "", parts)
 }
 
 // 终端匹配返回 0/1（and/or 逐子项调用；子项由构造方保证为终端）
-fn sel_matches_terminal(s Selector, n StyleNode) int {
+pub fn sel_matches_terminal(s Selector, n StyleNode) int {
     if s.kind == "all" {
         return 1
     }
@@ -420,10 +420,10 @@ fn sel_matches_terminal(s Selector, n StyleNode) int {
 }
 
 // 规则选择器匹配（非递归：and/or 的子项只走终端判断）
-fn sel_matches(s Selector, n StyleNode) bool {
+pub fn sel_matches(s Selector, n StyleNode) bool {
     if s.kind == "and" {
         for p in s.parts {
-            if sel_matches_terminal(p, n) == 0 {
+            if sel_matches_terminal(p.clone(), n) == 0 {
                 return false
             }
         }
@@ -431,7 +431,7 @@ fn sel_matches(s Selector, n StyleNode) bool {
     }
     if s.kind == "or" {
         for p in s.parts {
-            if sel_matches_terminal(p, n) == 1 {
+            if sel_matches_terminal(p.clone(), n) == 1 {
                 return true
             }
         }
@@ -447,24 +447,24 @@ fn sel_matches(s Selector, n StyleNode) bool {
 // 呈现规则（数据部分；应用逻辑在 render.at）
 // ---------------------------------------------------------------------------
 
-type RenderRule {
+pub type RenderRule {
     name str
     priority int
     selector Selector
 }
 
-fn render_rule(name str, priority int, selector Selector) RenderRule {
+pub fn render_rule(name str, priority int, selector Selector) RenderRule {
     return RenderRule(name, priority, selector)
 }
 
-fn jrender_rules(rs []RenderRule) str {
+pub fn jrender_rules(rs []RenderRule) str {
     var out = "["
     var i = 0
     for r in rs {
         if i > 0 {
             out = out + ","
         }
-        out = out + "{\"name\":" + jstr(r.name) + ",\"priority\":" + r.priority.to(str) + ",\"selector\":" + jsel(r.selector) + "}"
+        out = out + "{\"name\":" + jstr(r.clone().name) + ",\"priority\":" + r.priority.to(str) + ",\"selector\":" + jsel(r.clone().selector) + "}"
         i = i + 1
     }
     return out + "]"
@@ -474,7 +474,7 @@ fn jrender_rules(rs []RenderRule) str {
 // 节点视图（样式层不依赖 PubBlock；由调用方从内容块构造）
 // ---------------------------------------------------------------------------
 
-type StyleNode {
+pub type StyleNode {
     id str
     kind str
     level int
@@ -485,7 +485,7 @@ type StyleNode {
 
 // role 约定：heading → "heading"；callout → callout_type（如 theorem/tip）；
 // 其余块 → kind。语义 role 的完整注册属后续计划，本期按可推导 role 匹配。
-fn node_view(index int, id str, kind str, level int, callout_type str) StyleNode {
+pub fn node_view(index int, id str, kind str, level int, callout_type str) StyleNode {
     var role = kind
     if kind == "callout" {
         role = callout_type
@@ -497,7 +497,7 @@ fn node_view(index int, id str, kind str, level int, callout_type str) StyleNode
 // 规则与逐属性合成
 // ---------------------------------------------------------------------------
 
-type StyleRule {
+pub type StyleRule {
     name str
     origin str
     scope str
@@ -509,16 +509,16 @@ type StyleRule {
     doc DocStyle
 }
 
-fn style_rule(name str, origin str, scope str, order int, selector Selector, text TextStyle, para ParagraphStyle, doc DocStyle) StyleRule {
+pub fn style_rule(name str, origin str, scope str, order int, selector Selector, text TextStyle, para ParagraphStyle, doc DocStyle) StyleRule {
     return StyleRule(name, origin, scope, 0, order, selector, text, para, doc)
 }
 
 // scope_depth 由合成入口按锚点标题等级填充（文档作用域=0，标题 level 1..6）
-fn rule_with_depth(r StyleRule, depth int) StyleRule {
+pub fn rule_with_depth(r StyleRule, depth int) StyleRule {
     return StyleRule(r.name, r.origin, r.scope, depth, r.order, r.selector, r.text, r.para, r.doc)
 }
 
-fn layer_rank(origin str) int {
+pub fn layer_rank(origin str) int {
     if origin == "builtin" {
         return 0
     }
@@ -535,14 +535,14 @@ fn layer_rank(origin str) int {
     return 4
 }
 
-type ExplicitStyle {
+pub type ExplicitStyle {
     id str
     text TextStyle
     para ParagraphStyle
     doc DocStyle
 }
 
-type PropSource {
+pub type PropSource {
     prop str
     layer int
     origin str
@@ -551,7 +551,7 @@ type PropSource {
     order int
 }
 
-type Computed {
+pub type Computed {
     id str
     text TextStyle
     para ParagraphStyle
@@ -559,7 +559,7 @@ type Computed {
     chain []PropSource
 }
 
-type MatchLog {
+pub type MatchLog {
     rule str
     origin str
     node str
@@ -567,7 +567,7 @@ type MatchLog {
 }
 
 // 记录级“已设置字段”覆盖合并（over 中未设置字段保持 base 值）
-fn merge_text(base TextStyle, over TextStyle) TextStyle {
+pub fn merge_text(base TextStyle, over TextStyle) TextStyle {
     var t = base
     if over.size.unit != "" {
         t.size = over.size
@@ -587,7 +587,7 @@ fn merge_text(base TextStyle, over TextStyle) TextStyle {
     return t
 }
 
-fn merge_para(base ParagraphStyle, over ParagraphStyle) ParagraphStyle {
+pub fn merge_para(base ParagraphStyle, over ParagraphStyle) ParagraphStyle {
     var p = base
     if over.justify != -1 {
         p.justify = over.justify
@@ -607,7 +607,7 @@ fn merge_para(base ParagraphStyle, over ParagraphStyle) ParagraphStyle {
     return p
 }
 
-fn merge_doc(base DocStyle, over DocStyle) DocStyle {
+pub fn merge_doc(base DocStyle, over DocStyle) DocStyle {
     var d = base
     if over.heading_numbering_set == 1 {
         d.heading_numbering = over.heading_numbering
@@ -629,7 +629,7 @@ fn merge_doc(base DocStyle, over DocStyle) DocStyle {
 }
 
 // 作用域包含判断：scope=="" 恒包含；否则 node 的 index 需落在锚点标题子树内
-type ScopeExtent {
+pub type ScopeExtent {
     scope str
     start int
     end int
@@ -637,12 +637,12 @@ type ScopeExtent {
 }
 
 // 由内容节点表计算各 heading 的子树范围（含锚点，止于下一个 level<=锚点的标题）
-fn scope_extents(nodes []StyleNode) []ScopeExtent {
+pub fn scope_extents(nodes []StyleNode) []ScopeExtent {
     var out []ScopeExtent = []
     var i = 0
     let n = nodes.len()
     while i < n {
-        let node = nodes[i]
+        let node = nodes[i].clone()
         if node.kind == "heading" {
             var end = n
             var j = i + 1
@@ -661,35 +661,35 @@ fn scope_extents(nodes []StyleNode) []ScopeExtent {
     return out
 }
 
-fn extent_of(extents []ScopeExtent, scope str) ScopeExtent {
+pub fn extent_of(extents []ScopeExtent, scope str) ScopeExtent {
     for e in extents {
-        if e.scope == scope {
-            return e
+        if e.clone().scope == scope {
+            return e.clone()
         }
     }
     return ScopeExtent("", 0, 0, 0)
 }
 
 // 排序键：layer*10000 + depth*100 + order（同层更深的子树优先；同深度后声明优先）
-fn rule_sort_key(r StyleRule) int {
+pub fn rule_sort_key(r StyleRule) int {
     return layer_rank(r.origin) * 10000 + r.scope_depth * 100 + r.order
 }
 
 // 按排序键升序的插入排序（规则数小，简单实现）
-fn sort_rules(rules []StyleRule) []StyleRule {
+pub fn sort_rules(rules []StyleRule) []StyleRule {
     var out []StyleRule = []
     for r in rules {
         var placed = 0
         var i = 0
         while i < out.len() {
-            if rule_sort_key(out[i]) > rule_sort_key(r) {
+            if rule_sort_key(out[i].clone()) > rule_sort_key(r.clone()) {
                 var j = out.len()
-                out.push(out[out.len() - 1])
+                out.push(out[out.len() - 1].clone())
                 while j > i {
-                    out[j] = out[j - 1]
+                    out[j] = out[j - 1].clone()
                     j = j - 1
                 }
-                out[i] = r
+                out[i] = r.clone()
                 placed = 1
                 i = out.len()
             } else {
@@ -697,25 +697,25 @@ fn sort_rules(rules []StyleRule) []StyleRule {
             }
         }
         if placed == 0 {
-            out.push(r)
+            out.push(r.clone())
         }
     }
     return out
 }
 
 // 按作用域锚点填充 scope_depth（文档作用域 = 0；未命中锚点保持 0 并由校验拦截）
-fn fill_depths(rules []StyleRule, nodes []StyleNode) []StyleRule {
+pub fn fill_depths(rules []StyleRule, nodes []StyleNode) []StyleRule {
     let extents = scope_extents(nodes)
     var out []StyleRule = []
     for r in rules {
         if r.scope == "" {
-            out.push(rule_with_depth(r, 0))
+            out.push(rule_with_depth(r.clone(), 0).clone())
         } else {
-            let e = extent_of(extents, r.scope)
+            let e = extent_of(extents, r.clone().scope)
             if e.scope != "" {
-                out.push(rule_with_depth(r, e.depth))
+                out.push(rule_with_depth(r.clone(), e.depth).clone())
             } else {
-                out.push(rule_with_depth(r, -1))
+                out.push(rule_with_depth(r.clone(), -1).clone())
             }
         }
     }
@@ -726,7 +726,7 @@ fn fill_depths(rules []StyleRule, nodes []StyleNode) []StyleRule {
 //   rules 含各层全部规则（内置/主题/模板由模板侧声明，文档规则来自 STYLEWIRE）；
 //   explicit 为节点显式属性（layer=4，最高）。
 // 返回每个节点的最终值 + 每属性的采用链（升序；最后一条为生效来源）。
-fn compose_styles(nodes []StyleNode, rules []StyleRule, explicit []ExplicitStyle) []Computed {
+pub fn compose_styles(nodes []StyleNode, rules []StyleRule, explicit []ExplicitStyle) []Computed {
     let extents = scope_extents(nodes)
     let prepared = fill_depths(rules, nodes)
     let ordered = sort_rules(prepared)
@@ -745,62 +745,62 @@ fn compose_styles(nodes []StyleNode, rules []StyleRule, explicit []ExplicitStyle
                 if r.scope == "" {
                     applies = 1
                 } else {
-                    let e = extent_of(extents, r.scope)
+                    let e = extent_of(extents, r.clone().scope)
                     if e.scope != "" && n.index >= e.start && n.index < e.end {
                         applies = 1
                     }
                 }
                 if applies == 1 {
-                    if sel_matches(r.selector, n) == true {
-                        text = merge_text(text, r.text)
-                        para = merge_para(para, r.para)
-                        doc = merge_doc(doc, r.doc)
+                    if sel_matches(r.clone().selector, n.clone()) == true {
+                        text = merge_text(text, r.clone().text)
+                        para = merge_para(para, r.clone().para)
+                        doc = merge_doc(doc, r.clone().doc)
                         // 链记录：字段判断直接写在本函数体内（不调子函数——
                         // “内部调用+字段比较”形态在导入方 use file 时被错误编译）
                         if r.text.size.unit != "" {
-                            chain.push(PropSource("text.size", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("text.size", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.text.weight != -1 {
-                            chain.push(PropSource("text.weight", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("text.weight", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.text.color.r >= 0 {
-                            chain.push(PropSource("text.color", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("text.color", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.text.italic != -1 {
-                            chain.push(PropSource("text.italic", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("text.italic", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.text.font.len() > 0 {
-                            chain.push(PropSource("text.font", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("text.font", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.para.justify != -1 {
-                            chain.push(PropSource("para.justify", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("para.justify", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.para.first_line_indent.unit != "" {
-                            chain.push(PropSource("para.first_line_indent", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("para.first_line_indent", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.para.leading.unit != "" {
-                            chain.push(PropSource("para.leading", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("para.leading", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.para.spacing_above.unit != "" {
-                            chain.push(PropSource("para.spacing_above", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("para.spacing_above", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.para.spacing_below.unit != "" {
-                            chain.push(PropSource("para.spacing_below", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("para.spacing_below", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.doc.heading_numbering_set == 1 {
-                            chain.push(PropSource("doc.heading_numbering", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("doc.heading_numbering", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.doc.chapter_pagebreak != -1 {
-                            chain.push(PropSource("doc.chapter_pagebreak", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("doc.chapter_pagebreak", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.doc.title_size.unit != "" {
-                            chain.push(PropSource("doc.title_size", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("doc.title_size", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.doc.abstract_style != "" {
-                            chain.push(PropSource("doc.abstract_style", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("doc.abstract_style", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                         if r.doc.hanging_punctuation != -1 {
-                            chain.push(PropSource("doc.hanging_punctuation", layer_rank(r.origin), r.origin, r.name, r.scope, r.order))
+                            chain.push(PropSource("doc.hanging_punctuation", layer_rank(r.clone().origin), r.clone().origin, r.clone().name, r.clone().scope, r.order))
                         }
                     }
                 }
@@ -808,9 +808,9 @@ fn compose_styles(nodes []StyleNode, rules []StyleRule, explicit []ExplicitStyle
         }
         for x in explicit {
             if x.id == n.id {
-                text = merge_text(text, x.text)
-                para = merge_para(para, x.para)
-                doc = merge_doc(doc, x.doc)
+                text = merge_text(text, x.clone().text)
+                para = merge_para(para, x.clone().para)
+                doc = merge_doc(doc, x.clone().doc)
                 if x.text.size.unit != "" {
                     chain.push(PropSource("text.size", 4, "explicit", "node:" + x.id, "", -1))
                 }
@@ -858,21 +858,21 @@ fn compose_styles(nodes []StyleNode, rules []StyleRule, explicit []ExplicitStyle
                 }
             }
         }
-        out.push(Computed(n.id, text, para, doc, chain))
+        out.push(Computed(n.clone().id, text, para, doc, chain))
     }
     return out
 }
 
 // 匹配日志：每规则×节点 记录 matched（含未命中，供选择器行为观察）
-fn match_log_of(nodes []StyleNode, rules []StyleRule) []MatchLog {
+pub fn match_log_of(nodes []StyleNode, rules []StyleRule) []MatchLog {
     let extents = scope_extents(nodes)
     var out []MatchLog = []
     for raw in rules {
-        var r = raw
+        var r = raw.clone()
         if raw.scope != "" {
-            let e = extent_of(extents, raw.scope)
+            let e = extent_of(extents, raw.clone().scope)
             if e.scope != "" {
-                r = rule_with_depth(raw, e.depth)
+                r = rule_with_depth(raw.clone(), e.depth)
             }
         }
         for n in nodes {
@@ -885,10 +885,10 @@ fn match_log_of(nodes []StyleNode, rules []StyleRule) []MatchLog {
                     applies = 1
                 }
             }
-            if applies == 1 && sel_matches(r.selector, n) == true {
-                out.push(MatchLog(r.name, r.origin, n.id, 1))
+            if applies == 1 && sel_matches(r.selector, n.clone()) == true {
+                out.push(MatchLog(r.name, r.origin, n.clone().id, 1))
             } else {
-                out.push(MatchLog(r.name, r.origin, n.id, 0))
+                out.push(MatchLog(r.name, r.origin, n.clone().id, 0))
             }
         }
     }
@@ -897,7 +897,7 @@ fn match_log_of(nodes []StyleNode, rules []StyleRule) []MatchLog {
 
 // 显式属性条目校验：每个 xstyle 的 id 必须指向内容节点（与规则侧 E_STYLE_SCOPE
 // 对称的可定位拒绝——AC-01：非法节点属性不静默接受）。
-fn validate_explicit(explicit []ExplicitStyle, nodes []StyleNode) StyleCheck {
+pub fn validate_explicit(explicit []ExplicitStyle, nodes []StyleNode) StyleCheck {
     for x in explicit {
         var found = 0
         for n in nodes {
@@ -913,26 +913,26 @@ fn validate_explicit(explicit []ExplicitStyle, nodes []StyleNode) StyleCheck {
 }
 
 // 规则集整体校验（main.at 在合成前调用；失败即 E_STYLE_VALUE/E_STYLE_SCOPE 定位到规则/属性）
-fn validate_rules(rules []StyleRule, nodes []StyleNode) StyleCheck {
+pub fn validate_rules(rules []StyleRule, nodes []StyleNode) StyleCheck {
     let extents = scope_extents(nodes)
     for r in rules {
-        var c = check_text("rule:" + r.name, r.text)
+        var c = check_text("rule:" + r.name, r.clone().text)
         if c.ok == 0 {
-            return c
+            return c.clone()
         }
-        c = check_para("rule:" + r.name, r.para)
+        c = check_para("rule:" + r.name, r.clone().para)
         if c.ok == 0 {
-            return c
+            return c.clone()
         }
-        c = check_doc("rule:" + r.name, r.doc)
+        c = check_doc("rule:" + r.name, r.clone().doc)
         if c.ok == 0 {
-            return c
+            return c.clone()
         }
         if r.origin != "builtin" && r.origin != "theme" && r.origin != "template" && r.origin != "document" {
             return sc_err("E_STYLE_ORIGIN", "rule:" + r.name + ": unknown origin '" + r.origin + "'")
         }
         if r.scope != "" {
-            let e = extent_of(extents, r.scope)
+            let e = extent_of(extents, r.clone().scope)
             if e.scope == "" {
                 return sc_err("E_STYLE_SCOPE", "rule:" + r.name + ": scope anchor '" + r.scope + "' is not a heading in this document")
             }
@@ -952,22 +952,22 @@ fn validate_rules(rules []StyleRule, nodes []StyleNode) StyleCheck {
 // ---------------------------------------------------------------------------
 
 // 读取计算结果的常用字段（供外部拿标量，避免直接跨模块读记录）
-fn comp_size_milli(c Computed) int {
+pub fn comp_size_milli(c Computed) int {
     return c.text.size.milli
 }
 
-fn comp_indent_milli(c Computed) int {
+pub fn comp_indent_milli(c Computed) int {
     return c.para.first_line_indent.milli
 }
 
-fn comp_color_r(c Computed) int {
+pub fn comp_color_r(c Computed) int {
     return c.text.color.r
 }
 
-fn comp_by_id(cs []Computed, id str) Computed {
+pub fn comp_by_id(cs []Computed, id str) Computed {
     for c in cs {
-        if c.id == id {
-            return c
+        if c.clone().id == id {
+            return c.clone()
         }
     }
     return Computed("", empty_text(), empty_para(), empty_doc(), [])
@@ -977,7 +977,7 @@ fn comp_by_id(cs []Computed, id str) Computed {
 // 内置默认与主题（层级 0/1 的数据来源；模板在其上声明层级 2）
 // ---------------------------------------------------------------------------
 
-fn builtin_rules() []StyleRule {
+pub fn builtin_rules() []StyleRule {
     var rules []StyleRule = []
     // 基线排版（all）：字体族回退——不设字号，标题保持后端默认字号层级
     rules.push(
@@ -1008,7 +1008,7 @@ fn builtin_rules() []StyleRule {
     return rules
 }
 
-fn theme_print() []StyleRule {
+pub fn theme_print() []StyleRule {
     var rules []StyleRule = []
     // 印刷主题：正文近黑色（纯黑在纸面过于生硬）
     rules.push(
@@ -1041,7 +1041,7 @@ fn theme_print() []StyleRule {
 // 整数：prop para.justify 1；字体：prop text.font Noto Serif SC|Noto Sans SC（| 分隔）
 // 枚举/字符串：prop doc.abstract_style boxed
 
-type StylesParse {
+pub type StylesParse {
     ok int
     code str
     message str
@@ -1049,18 +1049,18 @@ type StylesParse {
     explicit []ExplicitStyle
 }
 
-fn sp_err(code str, message str) StylesParse {
+pub fn sp_err(code str, message str) StylesParse {
     return StylesParse(0, code, message, [], [])
 }
 
-fn index_or_s(xs []str, i int, fallback str) str {
+pub fn index_or_s(xs []str, i int, fallback str) str {
     if i < xs.len() {
-        return xs[i]
+        return xs[i].clone()
     }
-    return fallback
+    return fallback.clone()
 }
 
-fn sel_from_fields(f []str) Selector {
+pub fn sel_from_fields(f []str) Selector {
     // sel 行：kind + 五个槽位（type_name, attr_key, attr_value, id, role）
     return Selector(
         index_or_s(f, 0, ""),
@@ -1074,7 +1074,7 @@ fn sel_from_fields(f []str) Selector {
 }
 
 // "2.2" → 2200 milli（整数运算；小数第 4 位起截断——原型长度值精度不超过 2 位）
-fn parse_milli(s str) int {
+pub fn parse_milli(s str) int {
     let parts = s.to(str).split(".")
     var milli = index_or_s(parts, 0, "0").to(int) * 1000
     if parts.len() > 1 {
@@ -1082,7 +1082,7 @@ fn parse_milli(s str) int {
         var scale = 100
         var i = 0
         while i < frac.len() && i < 3 {
-            let d = frac.char_at(i) - 48
+            let d = frac.char_at(i).to_codepoint() - 48
             milli = milli + d * scale
             scale = scale / 10
             i = i + 1
@@ -1093,7 +1093,7 @@ fn parse_milli(s str) int {
 
 // "10pt" / "1.2em" → StyLength（数值部分走 parse_milli，单位为首个非数字字符起的后缀；
 // 无单位后缀时返回 unit=""，由 check_length 按需拒绝）
-fn len_of(s str) StyLength {
+pub fn len_of(s str) StyLength {
     let t = s.to(str)
     let cut = unit_start(t)
     if cut >= t.len() {
@@ -1105,11 +1105,11 @@ fn len_of(s str) StyLength {
 }
 
 // 首个非【数字/点】字符的位置（无则返回长度）
-fn unit_start(s str) int {
+pub fn unit_start(s str) int {
     let n = s.len()
     var i = 0
     while i < n {
-        let c = s.char_at(i)
+        let c = s.char_at(i).to_codepoint()
         if (c >= 48 && c <= 57) || c == 46 {
             i = i + 1
         } else {
@@ -1120,7 +1120,7 @@ fn unit_start(s str) int {
 }
 
 // milli → 可读十进制串（"11"、"9.5"、"0.64"）；milli>=0
-fn milli_str(m int) str {
+pub fn milli_str(m int) str {
     let w = m / 1000
     let r = m - w * 1000
     if r == 0 {
@@ -1132,7 +1132,7 @@ fn milli_str(m int) str {
         frac = "0" + frac
     }
     while frac.len() > 1 {
-        let last = frac.char_at(frac.len() - 1)
+        let last = frac.char_at(frac.len() - 1).to_codepoint()
         if last == 48 {
             frac = frac.sub(0, frac.len() - 1)
         } else {
@@ -1142,13 +1142,13 @@ fn milli_str(m int) str {
     return w.to(str) + "." + frac
 }
 
-fn parse_styles_wire(wire str) StylesParse {
+pub fn parse_styles_wire(wire str) StylesParse {
     let lines = wire.split("\n")
     if lines.len() < 2 {
         return sp_err("E_STYLE_WIRE_LINE", "styles wire is empty")
     }
-    if lines[0].to(str) != "STYLEWIRE 1" {
-        return sp_err("E_STYLE_WIRE_VERSION", "unsupported styles wire header: " + lines[0].to(str))
+    if lines[0].clone().to(str) != "STYLEWIRE 1" {
+        return sp_err("E_STYLE_WIRE_VERSION", "unsupported styles wire header: " + lines[0].clone().to(str))
     }
     var rules []StyleRule = []
     var explicit []ExplicitStyle = []
@@ -1158,7 +1158,7 @@ fn parse_styles_wire(wire str) StylesParse {
     var i = 1
     let n = lines.len()
     while i < n {
-        let line = lines[i].to(str)
+        let line = lines[i].clone().to(str)
         i = i + 1
         if line != "" {
             let f = line.split("\t")
@@ -1196,15 +1196,19 @@ fn parse_styles_wire(wire str) StylesParse {
                 }
                 let sel = sel_from_fields(fields)
                 if tag == "sel" {
-                    rules[ctx_rule].selector = sel
+                    var tmp = rules.remove(ctx_rule)
+                    tmp.selector = sel
+                    rules.insert(ctx_rule, tmp.move)
                 } else {
-                    let root = rules[ctx_rule].selector
+                    let root = rules[ctx_rule].clone().selector
                     if root.kind != "and" && root.kind != "or" {
                         return sp_err("E_STYLE_WIRE_LINE", "selpart requires an and/or root selector")
                     }
                     var combined []Selector = root.parts
-                    combined.push(sel)
-                    rules[ctx_rule].selector = Selector(root.kind, root.type_name, root.attr_key, root.attr_value, root.id, root.role, combined)
+                    combined.push(sel.move)
+                                        var tmp2 = rules.remove(ctx_rule)
+                    tmp2.selector = Selector(root.kind, root.type_name, root.attr_key, root.attr_value, root.id, root.role, combined)
+                    rules.insert(ctx_rule, tmp2.move)
                 }
             } else if tag == "prop" {
                 let prop = index_or_s(f, 1, "")
@@ -1265,9 +1269,9 @@ fn parse_styles_wire(wire str) StylesParse {
 
 // 注：列表元素的二级字段赋值未验证，统一“读-改-写整条记录”。
 
-fn apply_length(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, prop str, l StyLength) {
+pub fn apply_length(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, prop str, l StyLength) {
     if ctx_xstyle >= 0 {
-        var x = explicit[ctx_xstyle]
+        var x = explicit[ctx_xstyle].clone()
         if prop == "text.size" {
             var t = x.text
             t.size = l
@@ -1293,9 +1297,9 @@ fn apply_length(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_x
             d.title_size = l
             x.doc = d
         }
-        explicit[ctx_xstyle] = x
+        explicit[ctx_xstyle] = x.move
     } else if ctx_rule >= 0 {
-        var r = rules[ctx_rule]
+        var r = rules[ctx_rule].clone()
         if prop == "text.size" {
             var t = r.text
             t.size = l
@@ -1321,45 +1325,45 @@ fn apply_length(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_x
             d.title_size = l
             r.doc = d
         }
-        rules[ctx_rule] = r
+        rules[ctx_rule] = r.move
     }
 }
 
-fn apply_color(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, c Color) {
+pub fn apply_color(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, c Color) {
     if ctx_xstyle >= 0 {
-        var x = explicit[ctx_xstyle]
+        var x = explicit[ctx_xstyle].clone()
         var t = x.text
         t.color = c
         x.text = t
-        explicit[ctx_xstyle] = x
+        explicit[ctx_xstyle] = x.move
     } else if ctx_rule >= 0 {
-        var r = rules[ctx_rule]
+        var r = rules[ctx_rule].clone()
         var t = r.text
         t.color = c
         r.text = t
-        rules[ctx_rule] = r
+        rules[ctx_rule] = r.move
     }
 }
 
-fn apply_font(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, names []str) {
+pub fn apply_font(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, names []str) {
     if ctx_xstyle >= 0 {
-        var x = explicit[ctx_xstyle]
+        var x = explicit[ctx_xstyle].clone()
         var t = x.text
         t.font = names
         x.text = t
-        explicit[ctx_xstyle] = x
+        explicit[ctx_xstyle] = x.move
     } else if ctx_rule >= 0 {
-        var r = rules[ctx_rule]
+        var r = rules[ctx_rule].clone()
         var t = r.text
         t.font = names
         r.text = t
-        rules[ctx_rule] = r
+        rules[ctx_rule] = r.move
     }
 }
 
 // 范围校验通过的 int 属性写入（失败静默不写：parse_styles_wire 的调用方在写后整体
 // 复核——为保持错误可定位，这里返回前已由 check_* 覆盖的值才进入本函数）。
-fn apply_int(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, prop str, v int, who str) {
+pub fn apply_int(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, prop str, v int, who str) {
     if prop == "text.weight" {
         let chk = check_text(who, TextStyle(unset_length(), v, unset_color(), -1, []))
         if chk.ok == 0 {
@@ -1389,7 +1393,7 @@ fn apply_int(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xsty
         }
     }
     if ctx_xstyle >= 0 {
-        var x = explicit[ctx_xstyle]
+        var x = explicit[ctx_xstyle].clone()
         if prop == "text.weight" {
             var t = x.text
             t.weight = v
@@ -1411,9 +1415,9 @@ fn apply_int(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xsty
             d2.hanging_punctuation = v
             x.doc = d2
         }
-        explicit[ctx_xstyle] = x
+        explicit[ctx_xstyle] = x.move
     } else if ctx_rule >= 0 {
-        var r = rules[ctx_rule]
+        var r = rules[ctx_rule].clone()
         if prop == "text.weight" {
             var t = r.text
             t.weight = v
@@ -1435,42 +1439,42 @@ fn apply_int(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xsty
             d2.hanging_punctuation = v
             r.doc = d2
         }
-        rules[ctx_rule] = r
+        rules[ctx_rule] = r.move
     }
 }
 
-fn apply_str(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, prop str, v str, who str) {
+pub fn apply_str(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xstyle int, prop str, v str, who str) {
     if prop == "doc.heading_numbering" {
         if ctx_xstyle >= 0 {
-            var x = explicit[ctx_xstyle]
+            var x = explicit[ctx_xstyle].clone()
             var d = x.doc
             d.heading_numbering = v
             d.heading_numbering_set = 1
             x.doc = d
-            explicit[ctx_xstyle] = x
+            explicit[ctx_xstyle] = x.move
         } else if ctx_rule >= 0 {
-            var r = rules[ctx_rule]
+            var r = rules[ctx_rule].clone()
             var d = r.doc
             d.heading_numbering = v
             d.heading_numbering_set = 1
             r.doc = d
-            rules[ctx_rule] = r
+            rules[ctx_rule] = r.move
         }
     } else if prop == "doc.abstract_style" {
         let chk = check_doc(who, DocStyle("", -1, -1, unset_length(), v, -1))
         if chk.ok == 1 {
             if ctx_xstyle >= 0 {
-                var x = explicit[ctx_xstyle]
+                var x = explicit[ctx_xstyle].clone()
                 var d = x.doc
                 d.abstract_style = v
                 x.doc = d
-                explicit[ctx_xstyle] = x
+                explicit[ctx_xstyle] = x.move
             } else if ctx_rule >= 0 {
-                var r = rules[ctx_rule]
+                var r = rules[ctx_rule].clone()
                 var d = r.doc
                 d.abstract_style = v
                 r.doc = d
-                rules[ctx_rule] = r
+                rules[ctx_rule] = r.move
             }
         }
     }
@@ -1480,26 +1484,17 @@ fn apply_str(rules []StyleRule, explicit []ExplicitStyle, ctx_rule int, ctx_xsty
 // JSON 序列化（供 ir.at 组装 publication-ir-v1；只序列化已设置字段）
 // ---------------------------------------------------------------------------
 
-fn char_width(cp int) int {
-    if cp < 128 {
-        return 1
-    }
-    if cp < 2048 {
-        return 2
-    }
-    if cp < 65536 {
-        return 3
-    }
-    return 4
+pub fn char_width(cp int) int {
+    return 1
 }
 
-fn esc_json(value str) str {
+pub fn esc_json(value str) str {
     let s = value.to(str)
     var out = ""
     var i = 0
     let n = s.len()
     while i < n {
-        let c = s.char_at(i)
+        let c = s.char_at(i).to_codepoint()
         let w = char_width(c)
         if c == 34 {
             out = out + "\\\""
@@ -1527,25 +1522,25 @@ fn esc_json(value str) str {
     return out
 }
 
-fn jstr(s str) str {
+pub fn jstr(s str) str {
     return "\"" + esc_json(s) + "\""
 }
 
-fn jlength(l StyLength) str {
+pub fn jlength(l StyLength) str {
     if l.unit == "" {
         return "null"
     }
     return "{\"value\":" + milli_str(l.milli) + ",\"unit\":" + jstr(l.unit) + "}"
 }
 
-fn jcolor(c Color) str {
+pub fn jcolor(c Color) str {
     if c.r < 0 {
         return "null"
     }
     return "{\"r\":" + c.r.to(str) + ",\"g\":" + c.g.to(str) + ",\"b\":" + c.b.to(str) + ",\"hex\":" + jstr(color_hex(c)) + "}"
 }
 
-fn jfont(names []str) str {
+pub fn jfont(names []str) str {
     if names.len() == 0 {
         return "null"
     }
@@ -1555,13 +1550,13 @@ fn jfont(names []str) str {
         if i > 0 {
             out = out + ","
         }
-        out = out + jstr(n)
+        out = out + jstr(n.clone())
         i = i + 1
     }
     return out + "]"
 }
 
-fn jobject(parts []str) str {
+pub fn jobject(parts []str) str {
     if parts.len() == 0 {
         return "{}"
     }
@@ -1577,7 +1572,7 @@ fn jobject(parts []str) str {
     return out + "}"
 }
 
-fn jtext(t TextStyle) str {
+pub fn jtext(t TextStyle) str {
     var parts []str = []
     if t.size.unit != "" {
         parts.push("\"size\":" + jlength(t.size))
@@ -1597,7 +1592,7 @@ fn jtext(t TextStyle) str {
     return jobject(parts)
 }
 
-fn jpara(p ParagraphStyle) str {
+pub fn jpara(p ParagraphStyle) str {
     var parts []str = []
     if p.justify != -1 {
         parts.push("\"justify\":" + p.justify.to(str))
@@ -1617,7 +1612,7 @@ fn jpara(p ParagraphStyle) str {
     return jobject(parts)
 }
 
-fn jdoc(d DocStyle) str {
+pub fn jdoc(d DocStyle) str {
     var parts []str = []
     if d.heading_numbering_set == 1 {
         parts.push("\"heading_numbering\":" + jstr(d.heading_numbering))
@@ -1638,7 +1633,7 @@ fn jdoc(d DocStyle) str {
 }
 
 // 终端选择器序列化（无 parts）
-fn jsel_terminal(s Selector) str {
+pub fn jsel_terminal(s Selector) str {
     var parts []str = []
     parts.push("\"kind\":" + jstr(s.kind))
     if s.type_name != "" {
@@ -1657,7 +1652,7 @@ fn jsel_terminal(s Selector) str {
     return jobject(parts)
 }
 
-fn jsel(s Selector) str {
+pub fn jsel(s Selector) str {
     var parts []str = []
     parts.push("\"kind\":" + jstr(s.kind))
     if s.type_name != "" {
@@ -1680,7 +1675,7 @@ fn jsel(s Selector) str {
             if i > 0 {
                 kids = kids + ","
             }
-            kids = kids + jsel_terminal(p)
+            kids = kids + jsel_terminal(p.clone())
             i = i + 1
         }
         parts.push("\"parts\":" + kids + "]")
@@ -1688,7 +1683,7 @@ fn jsel(s Selector) str {
     return jobject(parts)
 }
 
-fn jrule(r StyleRule) str {
+pub fn jrule(r StyleRule) str {
     var parts []str = []
     parts.push("\"name\":" + jstr(r.name))
     parts.push("\"origin\":" + jstr(r.origin))
@@ -1702,33 +1697,33 @@ fn jrule(r StyleRule) str {
     return jobject(parts)
 }
 
-fn jrules(rules []StyleRule) str {
+pub fn jrules(rules []StyleRule) str {
     var out = "["
     var i = 0
     for r in rules {
         if i > 0 {
             out = out + ","
         }
-        out = out + jrule(r)
+        out = out + jrule(r.clone())
         i = i + 1
     }
     return out + "]"
 }
 
-fn jchain(chain []PropSource) str {
+pub fn jchain(chain []PropSource) str {
     var out = "["
     var i = 0
     for c in chain {
         if i > 0 {
             out = out + ","
         }
-        out = out + "{\"prop\":" + jstr(c.prop) + ",\"layer\":" + c.layer.to(str) + ",\"origin\":" + jstr(c.origin) + ",\"rule\":" + jstr(c.rule) + ",\"scope\":" + jstr(c.scope) + ",\"order\":" + c.order.to(str) + "}"
+        out = out + "{\"prop\":" + jstr(c.clone().prop) + ",\"layer\":" + c.layer.to(str) + ",\"origin\":" + jstr(c.clone().origin) + ",\"rule\":" + jstr(c.clone().rule) + ",\"scope\":" + jstr(c.clone().scope) + ",\"order\":" + c.order.to(str) + "}"
         i = i + 1
     }
     return out + "]"
 }
 
-fn jcomputed(c Computed) str {
+pub fn jcomputed(c Computed) str {
     var parts []str = []
     parts.push("\"id\":" + jstr(c.id))
     parts.push("\"text\":" + jtext(c.text))
@@ -1738,20 +1733,20 @@ fn jcomputed(c Computed) str {
     return jobject(parts)
 }
 
-fn jcomputed_all(cs []Computed) str {
+pub fn jcomputed_all(cs []Computed) str {
     var out = "["
     var i = 0
     for c in cs {
         if i > 0 {
             out = out + ","
         }
-        out = out + jcomputed(c)
+        out = out + jcomputed(c.clone())
         i = i + 1
     }
     return out + "]"
 }
 
-fn jexplicit(x ExplicitStyle) str {
+pub fn jexplicit(x ExplicitStyle) str {
     var parts []str = []
     parts.push("\"id\":" + jstr(x.id))
     parts.push("\"text\":" + jtext(x.text))
@@ -1760,27 +1755,27 @@ fn jexplicit(x ExplicitStyle) str {
     return jobject(parts)
 }
 
-fn jexplicit_all(xs []ExplicitStyle) str {
+pub fn jexplicit_all(xs []ExplicitStyle) str {
     var out = "["
     var i = 0
     for x in xs {
         if i > 0 {
             out = out + ","
         }
-        out = out + jexplicit(x)
+        out = out + jexplicit(x.clone())
         i = i + 1
     }
     return out + "]"
 }
 
-fn jmatch(log []MatchLog) str {
+pub fn jmatch(log []MatchLog) str {
     var out = "["
     var i = 0
     for m in log {
         if i > 0 {
             out = out + ","
         }
-        out = out + "{\"rule\":" + jstr(m.rule) + ",\"origin\":" + jstr(m.origin) + ",\"node\":" + jstr(m.node) + ",\"matched\":" + m.matched.to(str) + "}"
+        out = out + "{\"rule\":" + jstr(m.clone().rule) + ",\"origin\":" + jstr(m.clone().origin) + ",\"node\":" + jstr(m.clone().node) + ",\"matched\":" + m.matched.to(str) + "}"
         i = i + 1
     }
     return out + "]"

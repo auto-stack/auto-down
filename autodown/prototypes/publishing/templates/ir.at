@@ -30,7 +30,7 @@ use style: jrules, jexplicit_all, jmatch, jcomputed_all, jrender_rules
 // ---------------------------------------------------------------------------
 
 // 行内语义段：kind ∈ text|ref|cite|footnote|math；仅对应字段有效。
-type InlineSeg {
+pub type InlineSeg {
     kind str
     text str
     target str
@@ -42,29 +42,29 @@ type InlineSeg {
     source str
 }
 
-fn seg_text(text str) InlineSeg {
+pub fn seg_text(text str) InlineSeg {
     return InlineSeg("text", text, "", "", "", "", "", "", "")
 }
 
 // target_occ：显式出现序消歧（ 的 N；空 = 未限定）。宿主在 wire 编码前
 // 已拆分（VM 对嵌套循环内的字段-子函数形态存在误编译，运行期不再拆串）。
-fn seg_ref(target str, target_occ str, display str) InlineSeg {
+pub fn seg_ref(target str, target_occ str, display str) InlineSeg {
     return InlineSeg("ref", "", target, target_occ, display, "", "", "", "")
 }
 
-fn seg_cite(key str, display str) InlineSeg {
+pub fn seg_cite(key str, display str) InlineSeg {
     return InlineSeg("cite", "", "", "", display, key, "", "", "")
 }
 
-fn seg_footnote(label str) InlineSeg {
+pub fn seg_footnote(label str) InlineSeg {
     return InlineSeg("footnote", "", "", "", "", "", label, "", "")
 }
 
-fn seg_math(dialect str, source str) InlineSeg {
+pub fn seg_math(dialect str, source str) InlineSeg {
     return InlineSeg("math", "", "", "", "", "", "", dialect, source)
 }
 
-type DocBlock {
+pub type DocBlock {
     id str
     kind str
     level int
@@ -86,54 +86,54 @@ type DocBlock {
     source_index int
 }
 
-fn empty_segments() []InlineSeg {
+pub fn empty_segments() []InlineSeg {
     var out []InlineSeg = []
     return out
 }
 
 // 块构造（各字段按 kind 只填相关项）
-fn db(kind str, id str) DocBlock {
+pub fn db(kind str, id str) DocBlock {
     return DocBlock(id, kind, 0, 0, [], 0, [], "", "", [], "", "", "", "", "", "", "", empty_segments(), -1)
 }
 
-fn db_heading(id str, level int, text str) DocBlock {
+pub fn db_heading(id str, level int, text str) DocBlock {
     var b = db("heading", id)
     b.level = level
     b.text = text
     return b
 }
 
-fn db_paragraph(id str, segments []InlineSeg) DocBlock {
+pub fn db_paragraph(id str, segments []InlineSeg) DocBlock {
     var b = db("paragraph", id)
     b.segments = segments
     return b
 }
 
-fn db_paragraph_text(id str, text str) DocBlock {
+pub fn db_paragraph_text(id str, text str) DocBlock {
     var segs = empty_segments()
     segs.push(seg_text(text))
     return db_paragraph(id, segs)
 }
 
-fn db_thematic(id str) DocBlock {
+pub fn db_thematic(id str) DocBlock {
     return db("thematic_break", id)
 }
 
-fn db_list(id str, ordered int, items []str) DocBlock {
+pub fn db_list(id str, ordered int, items []str) DocBlock {
     var b = db("list", id)
     b.ordered = ordered
     b.items = items
     return b
 }
 
-fn db_table(id str, cols int, rows List<List<str>>) DocBlock {
+pub fn db_table(id str, cols int, rows List<List<str>>) DocBlock {
     var b = db("table", id)
     b.cols = cols
     b.rows = rows
     return b
 }
 
-fn db_callout(id str, ctype str, title str, body []str) DocBlock {
+pub fn db_callout(id str, ctype str, title str, body []str) DocBlock {
     var b = db("callout", id)
     b.callout_type = ctype
     b.title = title
@@ -141,35 +141,35 @@ fn db_callout(id str, ctype str, title str, body []str) DocBlock {
     return b
 }
 
-fn db_figure(id str, src str, caption str) DocBlock {
+pub fn db_figure(id str, src str, caption str) DocBlock {
     var b = db("figure", id)
     b.src = src
     b.caption = caption
     return b
 }
 
-fn db_equation(id str, dialect str, source str) DocBlock {
+pub fn db_equation(id str, dialect str, source str) DocBlock {
     var b = db("equation", id)
     b.dialect = dialect
     b.source = source
     return b
 }
 
-fn db_footnote_def(id str, label str, text str) DocBlock {
+pub fn db_footnote_def(id str, label str, text str) DocBlock {
     var b = db("footnote_def", id)
     b.label = label
     b.text = text
     return b
 }
 
-fn db_bib_entry(id str, key str, text str) DocBlock {
+pub fn db_bib_entry(id str, key str, text str) DocBlock {
     var b = db("bib_entry", id)
     b.key = key
     b.text = text
     return b
 }
 
-type DocMeta {
+pub type DocMeta {
     title str
     authors []str
     abstract str
@@ -177,13 +177,13 @@ type DocMeta {
     source str
 }
 
-type Doc {
+pub type Doc {
     meta DocMeta
     blocks []DocBlock
 }
 
 // 解析结果（不用全局变量跨模块传递错误）
-type DocParse {
+pub type DocParse {
     ok int
     code str
     message str
@@ -194,7 +194,7 @@ type DocParse {
 // 出版 IR v2
 // ---------------------------------------------------------------------------
 
-type PageConfig {
+pub type PageConfig {
     paper str
     margin_top str
     margin_bottom str
@@ -208,7 +208,7 @@ type PageConfig {
     h1_span_columns int
 }
 
-type PubBlock {
+pub type PubBlock {
     id str
     kind str
     origin str
@@ -232,12 +232,12 @@ type PubBlock {
     source_index int
 }
 
-fn pb(kind str, id str, origin str) PubBlock {
+pub fn pb(kind str, id str, origin str) PubBlock {
     return PubBlock(id, kind, origin, 0, 0, [], 0, [], "", "", [], "", "", "", "", "", "", "", empty_segments(), "", -1)
 }
 
 // 深拷贝（记录为引用语义：渲染/复用必须经拷贝构造，不得原地改写内容块）
-fn pub_copy(b PubBlock) PubBlock {
+pub fn pub_copy(b PubBlock) PubBlock {
     var out = pb(b.kind, b.id, b.origin)
     out.level = b.level
     out.ordered = b.ordered
@@ -263,7 +263,7 @@ fn pub_copy(b PubBlock) PubBlock {
 // 呈现条目：一个语义 occurrence 经呈现规则（或默认呈现）产生的可见块序列。
 // occurrence_id 指回内容块（v2 按 occurrence 对齐）；rule 为命中规则名（""=默认）；
 // guard=1 表示该 occurrence 触发过递归保护。
-type PresEntry {
+pub type PresEntry {
     occurrence_id str
     role str
     rule str
@@ -272,7 +272,7 @@ type PresEntry {
 }
 
 // 呈现层诊断（如 W_RENDER_RECURSION_GUARD / W_SLIDES_UNPLACED）
-type RenderDiag {
+pub type RenderDiag {
     code str
     rule str
     node str
@@ -280,7 +280,7 @@ type RenderDiag {
 }
 
 // 引用解析记录（可观察）：来自某 occurrence 段落第 seg_index 个行内段。
-type RefRecord {
+pub type RefRecord {
     from_occ str
     seg_index int
     kind str
@@ -289,13 +289,13 @@ type RefRecord {
     display str
 }
 
-type OutlineEntry {
+pub type OutlineEntry {
     id str
     level int
     title str
 }
 
-type Publication {
+pub type Publication {
     template str
     view_name str
     meta DocMeta
@@ -317,7 +317,7 @@ type Publication {
 
 // 模板侧组装入口：finalize 填充 explicit/match_log/computed/presentation/
 // render_diags/references；模板只给结构项。
-fn new_publication(template str, view_name str, meta DocMeta, page PageConfig, outline_depth int, outline_title str, bib_title str, content []PubBlock, outline []OutlineEntry, rules []StyleRule, render_rules []RenderRule) Publication {
+pub fn new_publication(template str, view_name str, meta DocMeta, page PageConfig, outline_depth int, outline_title str, bib_title str, content []PubBlock, outline []OutlineEntry, rules []StyleRule, render_rules []RenderRule) Publication {
     var empty_explicit []ExplicitStyle = []
     var empty_log []MatchLog = []
     var empty_computed []Computed = []
@@ -331,7 +331,7 @@ fn new_publication(template str, view_name str, meta DocMeta, page PageConfig, o
 // 模板参数（082 起；084 增 view）
 // ---------------------------------------------------------------------------
 
-type Options {
+pub type Options {
     template str
     view_name str
     font_size str
@@ -344,7 +344,7 @@ type Options {
     columns_explicit int
 }
 
-type OptionsParse {
+pub type OptionsParse {
     ok int
     code str
     message str
@@ -355,23 +355,23 @@ type OptionsParse {
 // 小工具
 // ---------------------------------------------------------------------------
 
-fn dp_err(code str, message str) DocParse {
+pub fn dp_err(code str, message str) DocParse {
     return DocParse(0, code, message, Doc(DocMeta("", [], "", "zh", ""), []))
 }
 
-fn dp_ok(doc Doc) DocParse {
+pub fn dp_ok(doc Doc) DocParse {
     return DocParse(1, "", "", doc)
 }
 
-fn op_err(code str, message str) OptionsParse {
+pub fn op_err(code str, message str) OptionsParse {
     return OptionsParse(0, code, message, Options("", "", "", 0, "", "", "", [], 0, 0))
 }
 
-fn op_ok(options Options) OptionsParse {
+pub fn op_ok(options Options) OptionsParse {
     return OptionsParse(1, "", "", options)
 }
 
-fn is_digits(value str) bool {
+pub fn is_digits(value str) bool {
     let s = value.to(str)
     if s.len() == 0 {
         return false
@@ -379,7 +379,7 @@ fn is_digits(value str) bool {
     var ok = true
     var i = 0
     while i < s.len() {
-        let c = s.char_at(i)
+        let c = s.char_at(i).to_codepoint()
         if c < 48 || c > 57 {
             ok = false
         }
@@ -390,16 +390,16 @@ fn is_digits(value str) bool {
 
 // `\t` `\n` `\r` `\\` 由宿主在字段内转义；其余控制字符宿主已归一为空格。
 // 注：VM 的 split() 产物是 DStr，先 .to(str) 归一，否则 sub() 可能返回 None（2026-11-14 实测）。
-fn unescape(value str) str {
+pub fn unescape(value str) str {
     let s = value.to(str)
     var out = ""
     var i = 0
     let n = s.len()
     while i < n {
-        let c = s.char_at(i)
+        let c = s.char_at(i).to_codepoint()
         if c == 92 {
             if i + 1 < n {
-                let d = s.char_at(i + 1)
+                let d = s.char_at(i + 1).to_codepoint()
                 if d == 110 {
                     out = out + "\n"
                 } else if d == 116 {
@@ -425,23 +425,23 @@ fn unescape(value str) str {
     return out
 }
 
-fn unescaped_fields(line str) []str {
+pub fn unescaped_fields(line str) []str {
     let raw = line.to(str).split("\t")
     var out []str = []
     for f in raw {
-        out.push(unescape(f))
+        out.push(unescape(f.clone()).clone())
     }
     return out
 }
 
-fn index_or(xs []str, i int, fallback str) str {
+pub fn index_or(xs []str, i int, fallback str) str {
     if i < xs.len() {
-        return xs[i]
+        return xs[i].clone()
     }
-    return fallback
+    return fallback.clone()
 }
 
-fn seg_of_fields(f []str) InlineSeg {
+pub fn seg_of_fields(f []str) InlineSeg {
     // inline 行：f = [inline, kind, pid, index, payload...]
     let kind = index_or(f, 1, "")
     if kind == "text" {
@@ -466,16 +466,16 @@ fn seg_of_fields(f []str) InlineSeg {
 // doc-wire v1/v2 解析
 // ---------------------------------------------------------------------------
 
-fn parse_doc(wire str) DocParse {
+pub fn parse_doc(wire str) DocParse {
     return parse_doc_with_sources(wire, 0)
 }
 
-fn parse_doc_with_sources(wire str, include_sources int) DocParse {
+pub fn parse_doc_with_sources(wire str, include_sources int) DocParse {
     let lines = wire.split("\n")
     if lines.len() < 2 {
         return dp_err("E_DOC_WIRE_LINE", "document wire is empty")
     }
-    let header = lines[0].to(str)
+    let header = lines[0].clone().to(str)
     var version = 0
     if header == "DOCWIRE 1" {
         version = 1
@@ -495,7 +495,7 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
     var i = 1
     let n = lines.len()
     while i < n {
-        let line = lines[i].to(str)
+        let line = lines[i].clone().to(str)
         i = i + 1
         if line != "" {
             let f = unescaped_fields(line)
@@ -507,7 +507,7 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
                 if key == "title" {
                     title = value
                 } else if key == "author" {
-                    authors.push(value)
+                    authors.push(value.move)
                 } else if key == "abstract" {
                     abstract = value
                 } else if key == "lang" {
@@ -531,20 +531,20 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
                     if f.len() < 5 {
                         return dp_err("E_DOC_WIRE_LINE", "heading block needs level+text: " + id)
                     }
-                    let level = f[3].to(int)
-                    blocks.push(db_heading(id, level, f[4]))
+                    let level = f[3].clone().to(int)
+                    blocks.push(db_heading(id, level, f[4].clone()).clone())
                 } else if kind == "paragraph" {
                     if version == 1 || f.len() > 3 {
                         // v1：文本在线上（无 inline 行跟随）
                         if f.len() < 4 {
                             return dp_err("E_DOC_WIRE_LINE", "paragraph block needs text: " + id)
                         }
-                        blocks.push(db_paragraph_text(id, f[3]))
+                        blocks.push(db_paragraph_text(id, f[3].clone()).clone())
                     } else {
                         // v2：文本在随后的 inline 行
                         var segs = empty_segments()
                         while i < n {
-                            let preview = lines[i].to(str)
+                            let preview = lines[i].clone().to(str)
                             if preview == "" {
                                 break
                             }
@@ -569,7 +569,7 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
                     if f.len() < 5 {
                         return dp_err("E_DOC_WIRE_LINE", "figure block needs src+caption: " + id)
                     }
-                    blocks.push(db_figure(id, f[3], f[4]))
+                    blocks.push(db_figure(id, f[3].clone(), f[4].clone()).clone())
                 } else if kind == "equation" {
                     if version < 2 {
                         return dp_err("E_NODE_UNSUPPORTED", "equation block requires doc-wire v2: " + id)
@@ -577,7 +577,7 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
                     if f.len() < 5 {
                         return dp_err("E_DOC_WIRE_LINE", "equation block needs dialect+source: " + id)
                     }
-                    blocks.push(db_equation(id, f[3], f[4]))
+                    blocks.push(db_equation(id, f[3].clone(), f[4].clone()).clone())
                 } else if kind == "footnote_def" {
                     if version < 2 {
                         return dp_err("E_NODE_UNSUPPORTED", "footnote_def block requires doc-wire v2: " + id)
@@ -585,7 +585,7 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
                     if f.len() < 5 {
                         return dp_err("E_DOC_WIRE_LINE", "footnote_def block needs label+text: " + id)
                     }
-                    blocks.push(db_footnote_def(id, f[3], f[4]))
+                    blocks.push(db_footnote_def(id, f[3].clone(), f[4].clone()).clone())
                 } else if kind == "bib_entry" {
                     if version < 2 {
                         return dp_err("E_NODE_UNSUPPORTED", "bib_entry block requires doc-wire v2: " + id)
@@ -593,18 +593,18 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
                     if f.len() < 5 {
                         return dp_err("E_DOC_WIRE_LINE", "bib_entry block needs key+text: " + id)
                     }
-                    blocks.push(db_bib_entry(id, f[3], f[4]))
+                    blocks.push(db_bib_entry(id, f[3].clone(), f[4].clone()).clone())
                 } else if kind == "list" {
                     if f.len() < 5 {
                         return dp_err("E_DOC_WIRE_LINE", "list block needs ordered+count: " + id)
                     }
-                    let ordered = f[3].to(int)
-                    let count = f[4].to(int)
+                    let ordered = f[3].clone().to(int)
+                    let count = f[4].clone().to(int)
                     var items []str = []
                     var k = 0
                     while k < count {
                         if i < n {
-                            let g = unescaped_fields(lines[i])
+                            let g = unescaped_fields(lines[i].clone())
                             if index_or(g, 0, "") != "block" {
                                 return dp_err("E_DOC_WIRE_COUNT", "list item line missing: " + id)
                             }
@@ -627,26 +627,26 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
                     if f.len() < 5 {
                         return dp_err("E_DOC_WIRE_LINE", "table block needs cols+rows: " + id)
                     }
-                    let cols = f[3].to(int)
-                    let row_count = f[4].to(int)
+                    let cols = f[3].clone().to(int)
+                    let row_count = f[4].clone().to(int)
                     var rows List<List<str>> = []
                     var k = 0
                     while k < row_count {
                         if i < n {
-                            let g = unescaped_fields(lines[i])
+                            let g = unescaped_fields(lines[i].clone())
                             if index_or(g, 1, "") != "table_row" || index_or(g, 2, "") != id {
                                 return dp_err("E_DOC_WIRE_COUNT", "expected table_row of " + id)
                             }
                             var cells []str = []
                             var j = 4
                             while j < g.len() {
-                                cells.push(g[j])
+                                cells.push(g[j].clone())
                                 j = j + 1
                             }
                             if cells.len() != cols {
                                 return dp_err("E_DOC_WIRE_COUNT", "table row width mismatch: " + id + "#" + k.to(str))
                             }
-                            rows.push(cells)
+                            rows.push(cells.move)
                             i = i + 1
                         }
                         k = k + 1
@@ -659,14 +659,14 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
                     if f.len() < 6 {
                         return dp_err("E_DOC_WIRE_LINE", "callout block needs type+title+count: " + id)
                     }
-                    let ctype = f[3]
-                    let ctitle = f[4]
-                    let count = f[5].to(int)
+                    let ctype = f[3].clone()
+                    let ctitle = f[4].clone()
+                    let count = f[5].clone().to(int)
                     var body []str = []
                     var k = 0
                     while k < count {
                         if i < n {
-                            let g = unescaped_fields(lines[i])
+                            let g = unescaped_fields(lines[i].clone())
                             if index_or(g, 1, "") != "callout_paragraph" || index_or(g, 2, "") != id {
                                 return dp_err("E_DOC_WIRE_COUNT", "expected callout_paragraph of " + id)
                             }
@@ -692,9 +692,9 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
     }
     var ordered []DocBlock = []
     for parsed in blocks {
-        var block = parsed
+        var block = parsed.clone()
         block.source_index = ordered.len()
-        ordered.push(block)
+        ordered.push(block.move)
     }
     return dp_ok(Doc(DocMeta(title, authors, abstract, lang, source), ordered))
 }
@@ -703,7 +703,7 @@ fn parse_doc_with_sources(wire str, include_sources int) DocParse {
 // request.txt（key=value，宿主写入；084 增 view）
 // ---------------------------------------------------------------------------
 
-fn default_options(template str) Options {
+pub fn default_options(template str) Options {
     if template == "office_book" {
         return Options("office_book", "book", "11pt", 1, "a4", "2.6cm", "", ["Noto Serif SC", "Noto Sans SC"], 0, 0)
     }
@@ -719,11 +719,11 @@ fn default_options(template str) Options {
     return Options("academic", "article", "10pt", 2, "a4", "2.2cm", "", ["Noto Serif SC", "Noto Sans SC"], 0, 0)
 }
 
-fn has_setting(settings []str, key str) bool {
+pub fn has_setting(settings []str, key str) bool {
     for line in settings {
-        let parts = line.to(str).split("=")
+        let parts = line.clone().to(str).split("=")
         if parts.len() > 1 {
-            if parts[0].to(str) == key {
+            if parts[0].clone().to(str) == key {
                 return true
             }
         }
@@ -731,11 +731,11 @@ fn has_setting(settings []str, key str) bool {
     return false
 }
 
-fn setting_value(settings []str, key str, fallback str) str {
+pub fn setting_value(settings []str, key str, fallback str) str {
     for line in settings {
-        let parts = line.to(str).split("=")
+        let parts = line.clone().to(str).split("=")
         if parts.len() > 0 {
-            let name = parts[0].to(str)
+            let name = parts[0].clone().to(str)
             if name == key {
                 var value = ""
                 var i = 1
@@ -743,7 +743,7 @@ fn setting_value(settings []str, key str, fallback str) str {
                     if i > 1 {
                         value = value + "="
                     }
-                    value = value + parts[i].to(str)
+                    value = value + parts[i].clone().to(str)
                     i = i + 1
                 }
                 return value
@@ -753,7 +753,7 @@ fn setting_value(settings []str, key str, fallback str) str {
     return fallback
 }
 
-fn parse_options(request str) OptionsParse {
+pub fn parse_options(request str) OptionsParse {
     let settings = request.split("\n")
     let template = setting_value(settings, "template", "academic")
     if template == "" {
@@ -791,7 +791,7 @@ fn parse_options(request str) OptionsParse {
 // 视图投影（Design 10 §8）：选择与组织不改写正文
 // ---------------------------------------------------------------------------
 
-type ViewOut {
+pub type ViewOut {
     ok int
     code str
     message str
@@ -799,7 +799,7 @@ type ViewOut {
     diags []RenderDiag
 }
 
-fn vo_err(code str, message str) ViewOut {
+pub fn vo_err(code str, message str) ViewOut {
     var diags []RenderDiag = []
     return ViewOut(0, code, message, Doc(DocMeta("", [], "", "zh", ""), []), diags)
 }
@@ -807,7 +807,7 @@ fn vo_err(code str, message str) ViewOut {
 // slides：callout(type=slide) 开启一页；其后的 figure/equation/paragraph/list/
 // thematic_break/heading 附属于该页（作者分镜顺序）；footnote_def/bib_entry 恒保留。
 // 首个 slide 之前的内容给 W_SLIDES_UNPLACED（可见丢弃，不静默）。
-fn project_view(view_name str, doc Doc) ViewOut {
+pub fn project_view(view_name str, doc Doc) ViewOut {
     if view_name == "article" || view_name == "book" || view_name == "newspaper" {
         var diags0 []RenderDiag = []
         return ViewOut(1, "", "", doc, diags0)
@@ -830,7 +830,7 @@ fn project_view(view_name str, doc Doc) ViewOut {
             unplaced.push(b.id + "(" + b.kind + ")")
         }
         if keep == 1 {
-            out.push(b)
+            out.push(b.clone())
         }
     }
     if unplaced.len() > 0 {
@@ -857,7 +857,7 @@ fn project_view(view_name str, doc Doc) ViewOut {
 
 // occurrence：内容树顺序内同一语义 id 的第 N 次出现。首次 = id；复用 = id#N。
 // 返回携带 occ 的新内容列表（不依赖循环变量别名语义；块其余字段共享或复制均安全）。
-fn assign_occurrences(content []PubBlock) []PubBlock {
+pub fn assign_occurrences(content []PubBlock) []PubBlock {
     var keys []str = []
     var counts List<List<str>> = []
     var out []PubBlock = []
@@ -870,25 +870,24 @@ fn assign_occurrences(content []PubBlock) []PubBlock {
             }
             i = i + 1
         }
-        var nb = b
+        var nb = b.clone()
         if idx < 0 {
-            keys.push(b.id)
+            keys.push(b.id.clone())
             var first []str = []
-            first.push(b.id)
-            counts.push(first)
-            nb.occ = b.id
+            first.push(b.id.clone())
+            counts.push(first.move)
+            nb.occ = b.id.clone()
         } else {
-            let row = counts[idx]
             // 首次出现 occ = id（隐式 #1）；第 N 次（N≥2）occ = id#N
-            nb.occ = b.id + "#" + (row.len() + 1).to(str)
-            row.push(nb.occ)
+            nb.occ = b.id + "#" + (counts[idx].len() + 1).to(str)
+            counts[idx].push(nb.occ.clone())
         }
-        out.push(nb)
+        out.push(nb.move)
     }
     return out
 }
 
-type IndexEntry {
+pub type IndexEntry {
     key str
     kind str
     occurrences []str
@@ -896,16 +895,16 @@ type IndexEntry {
 
 // 文档索引：可引用语义 occurrence（heading/figure/equation 按 id；footnote_def 按
 // label；bib_entry 按 key）。同一 key 多次出现 → occurrences 多项 → 引用歧义。
-fn index_of_content(content []PubBlock) []IndexEntry {
+pub fn index_of_content(content []PubBlock) []IndexEntry {
     var out []IndexEntry = []
     for b in content {
         var key = ""
         if b.kind == "heading" || b.kind == "figure" || b.kind == "equation" {
-            key = b.id
+            key = b.id.clone()
         } else if b.kind == "footnote_def" {
-            key = b.label
+            key = b.label.clone()
         } else if b.kind == "bib_entry" {
-            key = b.key
+            key = b.key.clone()
         }
         if key != "" {
             var found = -1
@@ -918,17 +917,17 @@ fn index_of_content(content []PubBlock) []IndexEntry {
             }
             if found < 0 {
                 var occs []str = []
-                occs.push(b.occ)
-                out.push(IndexEntry(key, b.kind, occs))
+                occs.push(b.occ.clone())
+                out.push(IndexEntry(key, b.kind.clone(), occs))
             } else {
-                out[found].occurrences.push(b.occ)
+                out[found].occurrences.push(b.occ.clone())
             }
         }
     }
     return out
 }
 
-type RefCheck {
+pub type RefCheck {
     ok int
     code str
     message str
@@ -937,7 +936,7 @@ type RefCheck {
 
 // 引用作用域解析（§10.2）：ref 目标 = 块 id（可用 `id#N` 消歧）；cite 目标 = 文献键；
 // footnote 标记目标 = 脚注 label。悬空/歧义/重复具名可定位。
-fn validate_refs(content []PubBlock) RefCheck {
+pub fn validate_refs(content []PubBlock) RefCheck {
     var refs []RefRecord = []
     var index []IndexEntry = []
     index = index_of_content(content)
@@ -955,7 +954,7 @@ fn validate_refs(content []PubBlock) RefCheck {
             if dup == 1 {
                 return RefCheck(0, "E_FOOTNOTE_DUPLICATE", "duplicate footnote definition label: " + b.label + " (second definition at " + b.occ + ")", refs)
             }
-            seen_labels.push(b.label)
+            seen_labels.push(b.label.clone())
         }
     }
     for b in content {
@@ -965,12 +964,12 @@ fn validate_refs(content []PubBlock) RefCheck {
                 if seg.kind == "ref" {
                     // 消歧出现序由宿主在 wire 层结构化携带（seg.target_occ），
                     // 运行期不做字符串拆分（VM 误编译规避，见 PLAN-084 §7）。
-                    var target_id = seg.target
-                    var target_occ = seg.target_occ
+                    var target_id = seg.target.clone()
+                    var target_occ = seg.target_occ.clone()
                     var occs []str = []
                     var i3 = 0
                     while i3 < index.len() {
-                        let e = index[i3]
+                        let e = index[i3].clone()
                         if e.key == target_id {
                             if e.kind == "heading" || e.kind == "figure" || e.kind == "equation" {
                                 occs = e.occurrences
@@ -992,7 +991,7 @@ fn validate_refs(content []PubBlock) RefCheck {
                         for o in occs {
                             if o == want {
                                 hit = 1
-                                resolved = o
+                                resolved = o.clone()
                             }
                         }
                         if hit == 0 {
@@ -1011,13 +1010,13 @@ fn validate_refs(content []PubBlock) RefCheck {
                             }
                             return RefCheck(0, "E_REF_AMBIGUOUS", "ref from " + b.occ + "#" + si.to(str) + " targets duplicated node " + target_id + " (occurrences: " + list + "); qualify as id#N", refs)
                         }
-                        resolved = occs[0]
+                        resolved = occs[0].clone()
                     }
-                    var combined = seg.target
+                    var combined = seg.target.clone()
                     if target_occ != "" {
                         combined = seg.target + "#" + target_occ
                     }
-                    refs.push(RefRecord(b.occ, si, "ref", combined, resolved, seg.display))
+                    refs.push(RefRecord(b.occ.clone(), si, "ref", combined, resolved, seg.display.clone()))
                 } else if seg.kind == "cite" {
                     var found_key = 0
                     var resolved2 = ""
@@ -1027,26 +1026,26 @@ fn validate_refs(content []PubBlock) RefCheck {
                             if e.occurrences.len() > 1 {
                                 return RefCheck(0, "E_CITE_AMBIGUOUS", "cite from " + b.occ + "#" + si.to(str) + " targets duplicated bibliography key: " + seg.key, refs)
                             }
-                            resolved2 = e.occurrences[0]
+                            resolved2 = e.occurrences[0].clone()
                         }
                     }
                     if found_key == 0 {
                         return RefCheck(0, "E_CITE_UNKNOWN", "cite from " + b.occ + "#" + si.to(str) + " targets unknown bibliography key: " + seg.key, refs)
                     }
-                    refs.push(RefRecord(b.occ, si, "cite", seg.key, resolved2, seg.display))
+                    refs.push(RefRecord(b.occ.clone(), si, "cite", seg.key.clone(), resolved2, seg.display.clone()))
                 } else if seg.kind == "footnote" {
                     var found_label = 0
                     var resolved3 = ""
                     for e in index {
                         if e.kind == "footnote_def" && e.key == seg.label {
                             found_label = 1
-                            resolved3 = e.occurrences[0]
+                            resolved3 = e.occurrences[0].clone()
                         }
                     }
                     if found_label == 0 {
                         return RefCheck(0, "E_FOOTNOTE_DANGLING", "footnote marker at " + b.occ + "#" + si.to(str) + " has no definition: " + seg.label, refs)
                     }
-                    refs.push(RefRecord(b.occ, si, "footnote", seg.label, resolved3, ""))
+                    refs.push(RefRecord(b.occ.clone(), si, "footnote", seg.label.clone(), resolved3, ""))
                 }
                 si = si + 1
             }
@@ -1059,7 +1058,7 @@ fn validate_refs(content []PubBlock) RefCheck {
 // 投影工具
 // ---------------------------------------------------------------------------
 
-fn to_pub(b DocBlock) PubBlock {
+pub fn to_pub(b DocBlock) PubBlock {
     var out = pb(b.kind, b.id, "source")
     out.source_index = b.source_index
     out.level = b.level
@@ -1081,12 +1080,12 @@ fn to_pub(b DocBlock) PubBlock {
     return out
 }
 
-fn outline_of(blocks []PubBlock, depth int) []OutlineEntry {
+pub fn outline_of(blocks []PubBlock, depth int) []OutlineEntry {
     var out []OutlineEntry = []
     for b in blocks {
         if b.kind == "heading" {
             if b.level <= depth {
-                out.push(OutlineEntry(b.id, b.level, b.text))
+                out.push(OutlineEntry(b.id.clone(), b.level, b.text.clone()))
             }
         }
     }
@@ -1094,7 +1093,7 @@ fn outline_of(blocks []PubBlock, depth int) []OutlineEntry {
 }
 
 // 段落纯文本（诊断/回显用；结构化段保留 display/target 拼接）
-fn segs_plain(segs []InlineSeg) str {
+pub fn segs_plain(segs []InlineSeg) str {
     var out = ""
     for s in segs {
         if s.kind == "text" {
@@ -1114,20 +1113,20 @@ fn segs_plain(segs []InlineSeg) str {
 // JSON 序列化（v2；字符串转义复用 style.at 的 jstr/char_width）
 // ---------------------------------------------------------------------------
 
-fn jstrs(xs []str) str {
+pub fn jstrs(xs []str) str {
     var out = "["
     var i = 0
     for x in xs {
         if i > 0 {
             out = out + ","
         }
-        out = out + jstr(x)
+        out = out + jstr(x.clone())
         i = i + 1
     }
     return out + "]"
 }
 
-fn jrows(rows List<List<str>>) str {
+pub fn jrows(rows List<List<str>>) str {
     var out = "["
     var i = 0
     for row in rows {
@@ -1140,14 +1139,14 @@ fn jrows(rows List<List<str>>) str {
     return out + "]"
 }
 
-fn jbool(v int) str {
+pub fn jbool(v int) str {
     if v == 1 {
         return "true"
     }
     return "false"
 }
 
-fn jseg(s InlineSeg) str {
+pub fn jseg(s InlineSeg) str {
     var out = "{\"kind\":" + jstr(s.kind)
     if s.kind == "text" {
         out = out + ",\"text\":" + jstr(s.text)
@@ -1163,20 +1162,20 @@ fn jseg(s InlineSeg) str {
     return out + "}"
 }
 
-fn jsegs(segs []InlineSeg) str {
+pub fn jsegs(segs []InlineSeg) str {
     var out = "["
     var i = 0
     for s in segs {
         if i > 0 {
             out = out + ","
         }
-        out = out + jseg(s)
+        out = out + jseg(s.clone())
         i = i + 1
     }
     return out + "]"
 }
 
-fn jblock(b PubBlock) str {
+pub fn jblock(b PubBlock) str {
     var s = "{\"id\":" + jstr(b.id) + ",\"kind\":" + jstr(b.kind) + ",\"origin\":" + jstr(b.origin) + ",\"occ\":" + jstr(b.occ)
     if b.source_index >= 0 {
         s = s + ",\"source_index\":" + b.source_index.to(str)
@@ -1203,20 +1202,20 @@ fn jblock(b PubBlock) str {
     return s + "}"
 }
 
-fn jblocks(blocks []PubBlock) str {
+pub fn jblocks(blocks []PubBlock) str {
     var out = "["
     var i = 0
     for b in blocks {
         if i > 0 {
             out = out + ","
         }
-        out = out + jblock(b)
+        out = out + jblock(b.clone())
         i = i + 1
     }
     return out + "]"
 }
 
-fn jpres_entry(e PresEntry) str {
+pub fn jpres_entry(e PresEntry) str {
     var s = "{\"occurrence_id\":" + jstr(e.occurrence_id)
     s = s + ",\"role\":" + jstr(e.role)
     s = s + ",\"rule\":" + jstr(e.rule)
@@ -1225,59 +1224,59 @@ fn jpres_entry(e PresEntry) str {
     return s + "}"
 }
 
-fn jpresentation(entries []PresEntry) str {
+pub fn jpresentation(entries []PresEntry) str {
     var out = "["
     var i = 0
     for e in entries {
         if i > 0 {
             out = out + ","
         }
-        out = out + jpres_entry(e)
+        out = out + jpres_entry(e.clone())
         i = i + 1
     }
     return out + "]"
 }
 
-fn jdiags(diags []RenderDiag) str {
+pub fn jdiags(diags []RenderDiag) str {
     var out = "["
     var i = 0
     for d in diags {
         if i > 0 {
             out = out + ","
         }
-        out = out + "{\"code\":" + jstr(d.code) + ",\"rule\":" + jstr(d.rule) + ",\"node\":" + jstr(d.node) + ",\"detail\":" + jstr(d.detail) + "}"
+        out = out + "{\"code\":" + jstr(d.code.clone()) + ",\"rule\":" + jstr(d.rule.clone()) + ",\"node\":" + jstr(d.node.clone()) + ",\"detail\":" + jstr(d.detail.clone()) + "}"
         i = i + 1
     }
     return out + "]"
 }
 
-fn jrefs(refs []RefRecord) str {
+pub fn jrefs(refs []RefRecord) str {
     var out = "["
     var i = 0
     for r in refs {
         if i > 0 {
             out = out + ","
         }
-        out = out + "{\"from\":" + jstr(r.from_occ) + ",\"seg\":" + r.seg_index.to(str) + ",\"kind\":" + jstr(r.kind) + ",\"target\":" + jstr(r.target) + ",\"target_occ\":" + jstr(r.target_occ) + ",\"display\":" + jstr(r.display) + "}"
+        out = out + "{\"from\":" + jstr(r.from_occ.clone()) + ",\"seg\":" + r.seg_index.to(str) + ",\"kind\":" + jstr(r.kind.clone()) + ",\"target\":" + jstr(r.target.clone()) + ",\"target_occ\":" + jstr(r.target_occ.clone()) + ",\"display\":" + jstr(r.display.clone()) + "}"
         i = i + 1
     }
     return out + "]"
 }
 
-fn joutline(entries []OutlineEntry) str {
+pub fn joutline(entries []OutlineEntry) str {
     var out = "["
     var i = 0
     for e in entries {
         if i > 0 {
             out = out + ","
         }
-        out = out + "{\"id\":" + jstr(e.id) + ",\"level\":" + e.level.to(str) + ",\"title\":" + jstr(e.title) + "}"
+        out = out + "{\"id\":" + jstr(e.id.clone()) + ",\"level\":" + e.level.to(str) + ",\"title\":" + jstr(e.title.clone()) + "}"
         i = i + 1
     }
     return out + "]"
 }
 
-fn json_publication(p Publication) str {
+pub fn json_publication(p Publication) str {
     var s = "{\"ok\":true,\"publication\":{"
     s = s + "\"schema_version\":\"publication-ir-v2\""
     s = s + ",\"template\":" + jstr(p.template)
@@ -1315,6 +1314,6 @@ fn json_publication(p Publication) str {
     return s
 }
 
-fn json_error(code str, message str) str {
+pub fn json_error(code str, message str) str {
     return "{\"ok\":false,\"error\":{\"code\":" + jstr(code) + ",\"message\":" + jstr(message) + "}}"
 }

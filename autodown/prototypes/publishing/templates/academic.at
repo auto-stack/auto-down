@@ -12,31 +12,31 @@
 use ir: Doc, Options, Publication, PageConfig, PubBlock, OutlineEntry, to_pub, outline_of, new_publication
 use style: StyleRule, RenderRule, TextStyle, ParagraphStyle, DocStyle, pt, em, unset_length, unset_color, len_of, style_rule, render_rule, sel_type, sel_role
 
-fn academic_body_rule(opts Options) StyleRule {
+pub fn academic_body_rule(opts Options) StyleRule {
     // 段落：字号采纳参数（默认 10pt），两端对齐，首行缩进 0
     var text = TextStyle(len_of(opts.font_size), -1, unset_color(), -1, [])
     var para = ParagraphStyle(1, em(0, 0), unset_length(), unset_length(), unset_length())
     return style_rule("tpl-academic-body", "template", "", 0, sel_type("paragraph"), text, para, empty_doc_pub())
 }
 
-fn academic_doc_rule() StyleRule {
+pub fn academic_doc_rule() StyleRule {
     var doc = DocStyle("1.1", 1, 0, pt(20, 0), "boxed", -1)
     return style_rule("tpl-academic-doc", "template", "", 1, sel_type("heading"), empty_text_pub(), empty_para_pub(), doc)
 }
 
-fn empty_doc_pub() DocStyle {
+pub fn empty_doc_pub() DocStyle {
     return DocStyle("", -1, -1, unset_length(), "", -1)
 }
 
-fn empty_text_pub() TextStyle {
+pub fn empty_text_pub() TextStyle {
     return TextStyle(unset_length(), -1, unset_color(), -1, [])
 }
 
-fn empty_para_pub() ParagraphStyle {
+pub fn empty_para_pub() ParagraphStyle {
     return ParagraphStyle(-1, unset_length(), unset_length(), unset_length(), unset_length())
 }
 
-fn academic_render_rules() []RenderRule {
+pub fn academic_render_rules() []RenderRule {
     var rules []RenderRule = []
     rules.push(render_rule("theorem-box", 20, sel_role("theorem")))
     rules.push(render_rule("aside-note", 15, sel_role("tip")))
@@ -44,7 +44,7 @@ fn academic_render_rules() []RenderRule {
     return rules
 }
 
-fn build_academic(doc Doc, opts Options) Publication {
+pub fn build_academic(doc Doc, opts Options) Publication {
     var page = PageConfig(
         opts.paper,
         opts.margin,
@@ -60,7 +60,7 @@ fn build_academic(doc Doc, opts Options) Publication {
     )
     var content []PubBlock = []
     for b in doc.blocks {
-        content.push(to_pub(b))
+        content.push(to_pub(b.clone()))
     }
     var rules []StyleRule = []
     rules.push(academic_body_rule(opts))

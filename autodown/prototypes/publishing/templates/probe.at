@@ -8,18 +8,18 @@ use env: get
 use file: write_text
 
 // type 定义 + 构造函数式初始化
-type ProbeInput {
+pub type ProbeInput {
     items []str
     limit int
 }
 
-type ProbeItem {
+pub type ProbeItem {
     key str
     label str
 }
 
 // 函数：参数覆盖 + 条件
-fn label_for(index int, limit int, text str) str {
+pub fn label_for(index int, limit int, text str) str {
     if index >= limit {
         return text + "（超出）"
     } else if text == "" {
@@ -29,7 +29,7 @@ fn label_for(index int, limit int, text str) str {
 }
 
 // 函数：循环 + 列表构造
-fn expand(input ProbeInput) []ProbeItem {
+pub fn expand(input ProbeInput) []ProbeItem {
     var out []ProbeItem = []
     var i = 0
     for item in input.items {
@@ -40,7 +40,7 @@ fn expand(input ProbeInput) []ProbeItem {
 }
 
 // 函数：if/for 组合的聚合
-fn count_over(items []ProbeItem, limit int) int {
+pub fn count_over(items []ProbeItem, limit int) int {
     var total = 0
     for item in items {
         var over = 0
@@ -52,11 +52,11 @@ fn count_over(items []ProbeItem, limit int) int {
     return total
 }
 
-fn jstr(s str) str {
+pub fn jstr(s str) str {
     var out = ""
     var i = 0
     while i < s.len() {
-        let c = s.char_at(i)
+        let c = s.char_at(i).to_codepoint()
         if c == 34 {
             out = out + "\\\""
         } else if c == 92 {
@@ -69,7 +69,7 @@ fn jstr(s str) str {
     return "\"" + out + "\""
 }
 
-fn main() {
+pub fn main() {
     let dir = get("PLAN082_RUN_DIR")
     let input = ProbeInput(["alpha", "", "gamma"], 2)
     let items = expand(input)

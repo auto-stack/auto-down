@@ -81,7 +81,11 @@ export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy',
       env: {
         ...process.env,
         AUTO_ACE_CANDIDATE: engine === 'ace' ? '1' : '0',
-        ...(engine === 'ace' && { AUTO_ACE_SCRIPT_SYS: '1' }),
+        ...(engine === 'ace' && {
+          AUTO_ACE_SCRIPT_SYS: '1',
+          // The engine default wall budget is 2 s; the templates take ~1.5 s in a release build, so the budget must scale with the document.
+          AUTO_ACE_WALL_MS: process.env.AUTODOWN_ACE_WALL_MS ?? '30000',
+        }),
         PLAN083_WIRE: inputs.wire,
         PLAN083_REQUEST: inputs.request,
         PLAN083_STYLES: inputs.stylesWire,

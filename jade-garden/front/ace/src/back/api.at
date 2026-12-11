@@ -168,11 +168,10 @@ pub fn listFiles() FileListRes {
     }
     var items List<FileItem> = []
     var stack List<str> = [body]
-    loop {
-        if stack.len() == 0 {
-            break
-        }
-        let cur = stack.pop()
+    var pending int = 1
+    while pending > 0 {
+        pending = pending - 1
+        let cur str = stack[pending]
         let n = json.len(cur)
         var i = 0
         loop {
@@ -186,7 +185,12 @@ pub fn listFiles() FileListRes {
             items.push(FileItem { name: name, path: p, is_dir: is_dir })
             let ch = json.get(node, "children")
             if json.type_of(ch) == "array" && json.len(ch) > 0 {
-                stack.push(ch)
+                if pending < stack.len() {
+                    stack[pending] = ch
+                } else {
+                    stack.push(ch)
+                }
+                pending = pending + 1
             }
             i = i + 1
         }

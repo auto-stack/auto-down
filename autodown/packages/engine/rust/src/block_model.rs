@@ -223,6 +223,42 @@ pub fn spanWith(text: &str, marks: Vec<Mark>, attrs: Vec<Attr>) -> InlineSpan {
     };
 }
 
+pub fn paletteSpec(mut fg: &str, mut bg: &str) -> String {
+    let mut paletteKey: String = "".to_string();
+    if fg != "" {
+        if fg != "red" && fg != "blue" && fg != "green" {
+            return "".to_string();
+        }
+        paletteKey = format!("{}{}", "fg=", fg);
+    }
+    if bg != "" {
+        if bg != "yellow" && bg != "pink" && bg != "blue" {
+            return "".to_string();
+        }
+        if paletteKey != "" {
+            paletteKey = format!("{}{}", paletteKey, " ");
+        }
+        paletteKey = format!("{}{}", format!("{}{}", paletteKey, "bg="), bg);
+    }
+    return paletteKey;
+}
+
+pub fn withPalette(s: InlineSpan, fg: &str, bg: &str) -> InlineSpan {
+    if fg != "" || bg != "" {
+        if paletteSpec(fg, bg) == "" {
+            return s;
+        }
+    }
+    let mut attrs = attrDel(attrDel(s.attrs.clone(), "fg"), "bg");
+    if fg != "" {
+        attrs = attrSet(attrs.clone(), "fg", Value::Str(fg.to_string()));
+    }
+    if bg != "" {
+        attrs = attrSet(attrs.clone(), "bg", Value::Str(bg.to_string()));
+    }
+    return spanWith(s.text.as_str(), s.marks.clone(), attrs.clone());
+}
+
 pub fn spansText(spans: Vec<InlineSpan>) -> String {
     let mut t: String = "".to_string();
     for s in &spans {

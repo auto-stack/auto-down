@@ -254,6 +254,42 @@ export function spanWith(text: string, marks: Mark[], attrs: Attr[]): InlineSpan
     return new InlineSpan(text, marks, attrs);
 }
 
+export function paletteSpec(fg: string, bg: string): string {
+    let paletteKey: string = "";
+    if (fg != "") {
+        if (fg != "red" && fg != "blue" && fg != "green") {
+            return "";
+        }
+        paletteKey = "fg=" + fg;
+    }
+    if (bg != "") {
+        if (bg != "yellow" && bg != "pink" && bg != "blue") {
+            return "";
+        }
+        if (paletteKey != "") {
+            paletteKey = paletteKey + " ";
+        }
+        paletteKey = paletteKey + "bg=" + bg;
+    }
+    return paletteKey;
+}
+
+export function withPalette(s: InlineSpan, fg: string, bg: string): InlineSpan {
+    if (fg != "" || bg != "") {
+        if (paletteSpec(fg, bg) == "") {
+            return s;
+        }
+    }
+    let attrs = attrDel(attrDel(s.attrs, "fg"), "bg");
+    if (fg != "") {
+        attrs = attrSet(attrs, "fg", Value.Str(fg));
+    }
+    if (bg != "") {
+        attrs = attrSet(attrs, "bg", Value.Str(bg));
+    }
+    return spanWith(s.text, s.marks, attrs);
+}
+
 export function spansText(spans: InlineSpan[]): string {
     let t: string = "";
     for (const s of spans) {

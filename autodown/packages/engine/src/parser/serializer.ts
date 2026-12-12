@@ -6,7 +6,7 @@
  * (see auto/README.md for the pipeline and the applied post-fixes)
  */
 
-import { BlockNode, BlockType, InlineSpan, Mark, Attr, Value, attrGet, attrGetStr, attrGetInt, attrGetBool, hasMark, spansText } from "./block-model.js";
+import { BlockNode, BlockType, InlineSpan, Mark, Attr, Value, attrGet, attrGetStr, attrGetInt, attrGetBool, hasMark, spansText, paletteSpec } from "./block-model.js";
 
 
 export function repeatStr(s: string, n: number): string {
@@ -89,6 +89,10 @@ export function spanMd(s: InlineSpan): string {
         } else {
             t = "![" + t + "](" + src + ")";
         }
+    }
+    const paletteKey = paletteSpec(attrGetStr(s.attrs, "fg", ""), attrGetStr(s.attrs, "bg", ""));
+    if (paletteKey != "") {
+        return "==" + t + "=={" + paletteKey + "}";
     }
     return t;
 }

@@ -6,7 +6,7 @@
  * (see auto/README.md for the pipeline and the applied post-fixes)
  */
 
-import { BlockNode, BlockType, InlineSpan, Mark, Attr, Value, SourceRange, rng, span, attrSet, addMark, spansText, spanWith, blockFull, attrOf, withIdAndAnchor } from "./block-model.js";
+import { BlockNode, BlockType, InlineSpan, Mark, Attr, Value, SourceRange, rng, span, attrSet, addMark, spansText, spanWith, blockFull, attrOf, withIdAndAnchor, paletteSpec, withPalette } from "./block-model.js";
 import { preprocessMarkdown, startsWithStr, startsWithAt, endsWithStr, trimStartStr, trimEndStr, hasChar, findStr, findStrFrom, rfindChar, scanIntPrefix, TableAttr } from "./ial.js";
 
 
@@ -1938,6 +1938,44 @@ export function parseInlineLine(line: string, isFinal: boolean): WNode[] {
         
 
 
+
+        if (cs == "=" && startsWithAt(line, "==", i)) {
+            const closeInk = findStrFrom(line, "==", i + 2);
+            if (closeInk > i + 2 && startsWithAt(line, "{", closeInk + 2)) {
+                const stopInk = findStrFrom(line, "}", closeInk + 3);
+                if (stopInk > closeInk + 3 && stopInk <= closeInk + 21) {
+                    const paletteKey = line.slice(closeInk + 3, stopInk);
+                    let fg: string = "";
+                    let bg: string = "";
+                    const properties = paletteKey.split(" ");
+                    for (let pi = 0; pi < Number(properties.length); pi++) {
+                        const prop = properties[pi];
+                        if (startsWithStr(prop, "fg=")) {
+                            fg = prop.slice(3);
+                        }
+                        if (startsWithStr(prop, "bg=")) {
+                            bg = prop.slice(3);
+                        }
+                    }
+                    if (paletteSpec(fg, bg) == paletteKey) {
+                        const innerInk = line.slice(i + 2, closeInk);
+                        if (!hasChar(innerInk, 10)) {
+                            if (buf != "") {
+                                nodes.push(textNode(buf));
+                                buf = "";
+                            }
+                            const parts = parseInlineLine(innerInk, isFinal);
+                            nodes.push(new WNode("palette", fg, null, null, null, null, parts, null, null, null, null, null, null, null, null, null, null, bg, null, null, null));
+                            i = stopInk + 1;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+
+
+
         if (cs == "*") {
             
 
@@ -3082,6 +3120,11 @@ export function convertInlines(wnodes: WNode[], marks: Mark[]): InlineSpan[] {
                 out.push(s);
             }
         }
+        if (t == "palette") {
+            for (const s of convertInlines(w.children ?? noNodes(), marks)) {
+                out.push(withPalette(s, w.content ?? "", w.text ?? ""));
+            }
+        }
         if (t == "emphasis") {
             for (const s of convertInlines(w.children ?? noNodes(), addMark(marks, Mark.Em))) {
                 out.push(s);
@@ -3104,14 +3147,18 @@ export function convertInlines(wnodes: WNode[], marks: Mark[]): InlineSpan[] {
             out.push(spanWith("\n", marks, []));
         }
         if (t == "link") {
-            let lattrs: Attr[] = [];
-            lattrs = attrSet(lattrs, "href", Value.Str(w.href ?? ""));
-            const title = w.title;
-            if (title != null) {
-                lattrs = attrSet(lattrs, "title", Value.Str(title ?? ""));
-            }
             for (const s of convertInlines(w.children ?? noNodes(), addMark(marks, Mark.Link))) {
-                out.push(spanWith(s.text, s.marks, lattrs));
+                let linkAttrs: Attr[] = [];
+                linkAttrs = attrSet(linkAttrs, "href", Value.Str(w.href ?? ""));
+                if (w.title != null) {
+                    linkAttrs = attrSet(linkAttrs, "title", Value.Str(w.title ?? ""));
+                }
+                for (const a of s.attrs) {
+                    if (a.key == "fg" || a.key == "bg") {
+                        linkAttrs = attrSet(linkAttrs, a.key, a.value);
+                    }
+                }
+                out.push(spanWith(s.text, s.marks, linkAttrs));
             }
         }
         if (t == "image") {

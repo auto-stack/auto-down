@@ -218,6 +218,32 @@ pub fn spanWith(text str, marks List<Mark>, attrs List<Attr>) InlineSpan {
     return InlineSpan(text, marks, attrs)
 }
 
+// Named author colours only. These travel with text, never code tokens or
+// private annotations. The empty string clears just that channel.
+pub fn paletteSpec(fg str, bg str) str {
+    var paletteKey str = ""
+    if fg != "" {
+        if fg != "red" && fg != "blue" && fg != "green" { return "" }
+        paletteKey = "fg=" + fg
+    }
+    if bg != "" {
+        if bg != "yellow" && bg != "pink" && bg != "blue" { return "" }
+        if paletteKey != "" { paletteKey = paletteKey + " " }
+        paletteKey = paletteKey + "bg=" + bg
+    }
+    return paletteKey
+}
+
+pub fn withPalette(s InlineSpan, fg str, bg str) InlineSpan {
+    if fg != "" || bg != "" {
+        if paletteSpec(fg, bg) == "" { return s }
+    }
+    var attrs = attrDel(attrDel(s.attrs, "fg"), "bg")
+    if fg != "" { attrs = attrSet(attrs, "fg", Value.Str(fg)) }
+    if bg != "" { attrs = attrSet(attrs, "bg", Value.Str(bg)) }
+    return spanWith(s.text, s.marks, attrs)
+}
+
 pub fn spansText(spans List<InlineSpan>) str {
     var t str = ""
     for s in spans { t = t + s.text }

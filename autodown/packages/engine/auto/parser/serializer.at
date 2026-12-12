@@ -53,7 +53,7 @@
 // on plain identifiers, `is` arms are single `return` expressions with all
 // variants covered + trailing fallback.
 
-use block_model: BlockNode, BlockType, InlineSpan, Mark, Attr, Value, attrGet, attrGetStr, attrGetInt, attrGetBool, hasMark, spansText
+use block_model: BlockNode, BlockType, InlineSpan, Mark, Attr, Value, attrGet, attrGetStr, attrGetInt, attrGetBool, hasMark, spansText, paletteSpec
 
 // ---------- small string helpers ----------
 
@@ -117,6 +117,8 @@ pub fn spanMd(s InlineSpan) str {
             t = "![" + t + "](" + src + ")"
         }
     }
+    let paletteKey = paletteSpec(attrGetStr(s.attrs, "fg", ""), attrGetStr(s.attrs, "bg", ""))
+    if paletteKey != "" { return "==" + t + "=={" + paletteKey + "}" }
     return t
 }
 

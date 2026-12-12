@@ -32,7 +32,7 @@
 //   last '>' of the line, matching the regex's [^>]* anchor semantics.
 
 use ial: preprocessMarkdown, startsWithStr, startsWithAt, endsWithStr, trimStartStr, trimEndStr, hasChar, findStr, findStrFrom, rfindChar, scanIntPrefix, TableAttr
-use block_model: BlockNode, BlockType, InlineSpan, Mark, Attr, Value, SourceRange, rng, span, attrSet, addMark, spansText, spanWith, blockFull, attrOf, withIdAndAnchor
+use block_model: BlockNode, BlockType, InlineSpan, Mark, Attr, Value, SourceRange, rng, span, attrSet, addMark, spansText, spanWith, blockFull, attrOf, withIdAndAnchor, paletteSpec, withPalette
 
 // ---------------------------------------------------------------- weak tree
 // The parser-internal node representation. Field order (21 fields):
@@ -1697,6 +1697,39 @@ fn parseInlineLine(line str, isFinal bool) List<WNode> {
             continue
         }
 
+        // Only a complete, canonical suffix activates ==text==. Unqualified
+        // equality signs, invalid attributes and incomplete input stay text.
+        if cs == "=" && startsWithAt(line, "==", i) {
+            let closeInk = findStrFrom(line, "==", i + 2)
+            if closeInk > i + 2 && startsWithAt(line, "{", closeInk + 2) {
+                let stopInk = findStrFrom(line, "}", closeInk + 3)
+                if stopInk > closeInk + 3 && stopInk <= closeInk + 21 {
+                    let paletteKey = line.slice(closeInk + 3, stopInk)
+                    var fg str = ""
+                    var bg str = ""
+                    let properties = paletteKey.split(" ")
+                    for pi in 0..properties.length.to(int) {
+                        let prop = properties[pi]
+                        if startsWithStr(prop, "fg=") { fg = prop.slice(3) }
+                        if startsWithStr(prop, "bg=") { bg = prop.slice(3) }
+                    }
+                    if paletteSpec(fg, bg) == paletteKey {
+                        let innerInk = line.slice(i + 2, closeInk)
+                        if !hasChar(innerInk, 10) {
+                            if buf != "" {
+                                nodes.push(textNode(buf))
+                                buf = ""
+                            }
+                            let parts = parseInlineLine(innerInk, isFinal)
+                            nodes.push(WNode("palette", Some(fg), None, None, None, None, Some(parts), None, None, None, None, None, None, None, None, None, None, Some(bg), None, None, None))
+                            i = stopInk + 1
+                            continue
+                        }
+                    }
+                }
+            }
+        }
+
         // strong / emphasis / strikethrough delimiters
         if cs == "*" {
             // *** triple (plan 028 P2T1): nested Strong(Em(...)) — consumed
@@ -2683,6 +2716,11 @@ fn convertInlines(wnodes List<WNode>, marks List<Mark>) List<InlineSpan> {
         if t == "strong" {
             for s in convertInlines(w.children ?? noNodes(), addMark(marks, Mark.Strong)) { out.push(s) }
         }
+        if t == "palette" {
+            for s in convertInlines(w.children ?? noNodes(), marks) {
+                out.push(withPalette(s, w.content ?? "", w.text ?? ""))
+            }
+        }
         if t == "emphasis" {
             for s in convertInlines(w.children ?? noNodes(), addMark(marks, Mark.Em)) { out.push(s) }
         }
@@ -2699,14 +2737,16 @@ fn convertInlines(wnodes List<WNode>, marks List<Mark>) List<InlineSpan> {
             out.push(spanWith("\n", marks, []))
         }
         if t == "link" {
-            var lattrs List<Attr> = []
-            lattrs = attrSet(lattrs, "href", Value.Str(w.href ?? ""))
-            let title = w.title
-            if title != None {
-                lattrs = attrSet(lattrs, "title", Value.Str(title ?? ""))
-            }
             for s in convertInlines(w.children ?? noNodes(), addMark(marks, Mark.Link)) {
-                out.push(spanWith(s.text, s.marks, lattrs))
+                var linkAttrs List<Attr> = []
+                linkAttrs = attrSet(linkAttrs, "href", Value.Str(w.href ?? ""))
+                if w.title != None {
+                    linkAttrs = attrSet(linkAttrs, "title", Value.Str(w.title ?? ""))
+                }
+                for a in s.attrs {
+                    if a.key == "fg" || a.key == "bg" { linkAttrs = attrSet(linkAttrs, a.key, a.value) }
+                }
+                out.push(spanWith(s.text, s.marks, linkAttrs))
             }
         }
         if t == "image" {

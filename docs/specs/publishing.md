@@ -519,6 +519,14 @@ ACE 语言拒绝为 `E_LAYOUT_CHECK`；能力拒绝为 `E_LAYOUT_CALLBACK_UNSUPP
 - 彩色保留原通道。预览的 `params.colorMode` 取 `color`（默认）或 `mono`。后者将正文彩色字转换成下划线，色块转换成 #E5E5E5，并报告 I_INLINE_PALETTE_MONO。只映射正文调色板，不改变图片和其他主题色。模式参与输出缓存键，切换不改 .ad。导出仍复用被接受的预览 PDF。
 - 当前覆盖普通段落。标题、列表、表格等容器及结构化引用不支持正文配色时给出 W_INLINE_PALETTE_UNSUPPORTED。外部链接沿用原有文字加网址的输出规则，标签可着色。普通行内强调沿用原有出版退化诊断。
 
+
+
+## 30. 静态网页正文（AutoPub PLAN-010）
+
+`autodown/prototypes/publishing/host/static-html.mjs` 的 `staticArticle(source, { image, technical })` 使用同一 AutoDown parser。输出已转义的文章片段、标题、作者、摘要、语言和带行号的标题清单。标题去重，链接核对文内目标，脚注为每个引用生成回链。标题、段落、列表、引文、提示、分割线、代码围栏、图片、公式和脚注可发表。公式由引擎依赖 KaTeX 预先渲染为 MathML。可用 AUTODOWN_KATEX 指向同版本的本机包。
+
+图片由调用方按来源根目录核对并返回 `assets/` 下的安全文件名。作者配色保留 fg 与 bg 类。未知节点、私人知识引用、未解析的脚注、无效链接或数学转换失败会报告源行和块标识。嵌套项按外层块首行定位。导出器不读取用户笔记或私有侧车。模板、CSS、资源校验、预览窗口及交付归 AutoPub，参见其 `tests/web-export.test.mjs` 和 `tools/check-web-layout.mjs`。
+
 ## 长稿输入与 ACE 资源限制（PLAN-090）
 
 在 Windows x64 上，`engine: 'ace'` 的出版模板求值使用受检标准输入通道传递正文，不再把 doc-wire 放入 `PLAN083_WIRE` 环境变量。旧入口与自定义入口保留无参数/环境变量合同：

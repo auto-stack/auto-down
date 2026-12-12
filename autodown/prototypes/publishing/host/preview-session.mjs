@@ -463,7 +463,10 @@ export class PreviewSession {
     if (input.layoutText !== undefined && (!this.layoutPath || typeof input.layoutText !== 'string')) {
       throw errorWith('E_PREVIEW_INPUT', 'Expected layout text for the configured layout file');
     }
-    const allowed = ['fontSize', 'columns', 'paper', 'margin', 'headerText'];
+    const allowed = ['fontSize', 'columns', 'paper', 'margin', 'headerText', 'colorMode'];
+    if (input.params?.colorMode && !['color', 'mono'].includes(input.params.colorMode)) {
+      throw errorWith('E_PREVIEW_INPUT', 'Unknown colorMode');
+    }
     const params = {};
     for (const field of allowed) {
       const value = input.params?.[field];
@@ -546,8 +549,9 @@ export class PreviewSession {
       ...(layoutIdentity && { layout: layoutIdentity }) };
 
     start = performance.now();
-    const typst = await this.emitter.get(keyOf(layoutIdentity ? [publication, layoutIdentity] : publication),
-      () => emitTypst(publication, { preview: true }));
+    const colorMode = input.params.colorMode ?? 'color';
+    const typst = await this.emitter.get(keyOf([publication, layoutIdentity, colorMode]),
+      () => emitTypst(publication, { preview: true, colorMode }));
     timings.emit = { ms: elapsed(start), hit: typst.hit };
     const emitted = typst.value;
     const layoutKey = keyOf([emitted.typ, fonts.key, images, ...(layoutIdentity ? [layoutIdentity] : [])]);

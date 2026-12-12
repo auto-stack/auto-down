@@ -71,7 +71,8 @@ export function encodeDocWire(doc, { version = DOC_WIRE_VERSION } = {}) {
         });
       }
       if (seg.kind === 'text') {
-        rows.push(`inline\ttext\t${escapeField(block.id)}\t${index}\t${escapeField(seg.text)}`);
+        const palette = seg.fg || seg.bg ? `\t${escapeField(seg.fg ?? '')}\t${escapeField(seg.bg ?? '')}` : '';
+        rows.push(`inline\ttext\t${escapeField(block.id)}\t${index}\t${escapeField(seg.text)}${palette}`);
       } else if (seg.kind === 'ref') {
         rows.push(
           `inline\tref\t${escapeField(block.id)}\t${index}\t${escapeField(seg.target)}\t${escapeField(seg.target_occ ?? '')}\t${escapeField(seg.display)}`,

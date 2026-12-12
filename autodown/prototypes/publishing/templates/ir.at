@@ -40,28 +40,30 @@ pub type InlineSeg {
     label str
     dialect str
     source str
+    fg str
+    bg str
 }
 
 pub fn seg_text(text str) InlineSeg {
-    return InlineSeg("text", text, "", "", "", "", "", "", "")
+    return InlineSeg("text", text, "", "", "", "", "", "", "", "", "")
 }
 
 // target_occ：显式出现序消歧（ 的 N；空 = 未限定）。宿主在 wire 编码前
 // 已拆分（VM 对嵌套循环内的字段-子函数形态存在误编译，运行期不再拆串）。
 pub fn seg_ref(target str, target_occ str, display str) InlineSeg {
-    return InlineSeg("ref", "", target, target_occ, display, "", "", "", "")
+    return InlineSeg("ref", "", target, target_occ, display, "", "", "", "", "", "")
 }
 
 pub fn seg_cite(key str, display str) InlineSeg {
-    return InlineSeg("cite", "", "", "", display, key, "", "", "")
+    return InlineSeg("cite", "", "", "", display, key, "", "", "", "", "")
 }
 
 pub fn seg_footnote(label str) InlineSeg {
-    return InlineSeg("footnote", "", "", "", "", "", label, "", "")
+    return InlineSeg("footnote", "", "", "", "", "", label, "", "", "", "")
 }
 
 pub fn seg_math(dialect str, source str) InlineSeg {
-    return InlineSeg("math", "", "", "", "", "", "", dialect, source)
+    return InlineSeg("math", "", "", "", "", "", "", dialect, source, "", "")
 }
 
 pub type DocBlock {
@@ -445,7 +447,10 @@ pub fn seg_of_fields(f []str) InlineSeg {
     // inline 行：f = [inline, kind, pid, index, payload...]
     let kind = index_or(f, 1, "")
     if kind == "text" {
-        return seg_text(index_or(f, 4, ""))
+        var styled = seg_text(index_or(f, 4, ""))
+        styled.fg = index_or(f, 5, "")
+        styled.bg = index_or(f, 6, "")
+        return styled
     }
     if kind == "ref" {
         return seg_ref(index_or(f, 4, ""), index_or(f, 5, ""), index_or(f, 6, ""))
@@ -1141,6 +1146,8 @@ pub fn jseg(s InlineSeg) str {
     parts.push("{\"kind\":" + jstr(s.kind))
     if s.kind == "text" {
         parts.push(",\"text\":" + jstr(s.text))
+        if s.fg != "" { parts.push(",\"fg\":" + jstr(s.fg)) }
+        if s.bg != "" { parts.push(",\"bg\":" + jstr(s.bg)) }
     } else if s.kind == "ref" {
         parts.push(",\"target\":" + jstr(s.target) + ",\"display\":" + jstr(s.display))
     } else if s.kind == "cite" {

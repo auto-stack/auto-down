@@ -4,7 +4,8 @@
 // stay layer-internal; the vue-free property is asserted at build time
 // (scripts/assert-parser-pure.mjs).
 export { parseDocument, parse_blocks } from './parser/markdown-parser'
-export { serialize, serializeBlocks } from './parser/serializer'
+export { serialize, serializeBlocks, inlinesMd } from './parser/serializer'
+export { Mark, attrGetStr, withPalette, paletteSpec } from './parser/block-model'
 // plan-022 Phase 5 (jade blockParser retirement): block-tree inspection
 // helpers for front-side view-model assembly (all vue-free pure kernel).
 export { BlockType, anchorOf, attrGetInt, spansText } from './parser/block-model'

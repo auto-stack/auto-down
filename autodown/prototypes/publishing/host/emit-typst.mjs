@@ -144,13 +144,41 @@ function checkMathSource(nodeId, at, dialect, source) {
   }
 }
 
+const ink = Object.freeze({ red: '#B42335', green: '#086B4C', blue: '#174CA2' });
+const paper = Object.freeze({ yellow: '#FFEE99', pink: '#FFD5E1', blue: '#CFE8FF' });
+
+function requirePalette(seg, at) {
+  for (const [key, palette] of [['fg', ink], ['bg', paper]]) {
+    if (seg[key] !== undefined && (seg.kind !== 'text' ||
+        typeof seg[key] !== 'string' || !Object.hasOwn(palette, seg[key]))) {
+      fail(`${at}.${key}`, 'unknown inline palette token');
+    }
+  }
+}
+
+// Validate presentation segments as well as the source IR. Only fixed colour
+// constants enter Typst expressions, and user text always goes through typstText.
+export function inlineTextTypst(seg, colorMode = 'color') {
+  requirePalette(seg, 'presentation.segment');
+  let text = typstText(seg.text);
+  if (seg.fg) text = colorMode === 'mono'
+    ? `#underline[${text}]` : `#text(fill: rgb("${ink[seg.fg]}"))[${text}]`;
+  if (seg.bg) text = `#highlight(fill: rgb("${colorMode === 'mono' ? '#E5E5E5' : paper[seg.bg]}"))[${text}]`;
+  return text;
+}
+
 function validateSegments(path, segs, block) {
   if (!Array.isArray(segs) || segs.length === 0) fail(path, 'paragraph requires non-empty segments');
   segs.forEach((seg, i) => {
     const at = `${path}[${i}]`;
     if (!seg || typeof seg !== 'object') fail(at, 'segment must be an object');
     if (!SEG_KINDS.has(seg.kind)) fail(`${at}.kind`, `unsupported inline segment ${JSON.stringify(seg.kind)}`);
-    if (seg.kind === 'text') needString(`${at}.text`, seg.text, { allowEmpty: false });
+    requirePalette(seg, at);
+    if (seg.kind === 'text') {
+      // A palette boundary may isolate the original inter-word space.
+      const spacer = seg.text?.length > 0 && [segs[i - 1], segs[i + 1]].some(s => s?.fg || s?.bg);
+      needString(`${at}.text`, seg.text, { allowEmpty: spacer });
+    }
     if (seg.kind === 'ref') needString(`${at}.target`, seg.target, { allowEmpty: false });
     if (seg.kind === 'cite') needString(`${at}.key`, seg.key, { allowEmpty: false });
     if (seg.kind === 'footnote') needString(`${at}.label`, seg.label, { allowEmpty: false });
@@ -527,9 +555,15 @@ function parWrap(para, body) {
  * @param {object} pub validated publication-ir-v2
  * @returns {{typ: string, sourceMap: object, config: object, backendDiags: object[], hasDeferred: boolean}}
  */
-export function emitTypst(pub, { preview = false } = {}) {
+export function emitTypst(pub, { preview = false, colorMode = 'color' } = {}) {
+  if (!['color', 'mono'].includes(colorMode)) fail('colorMode', 'expected color or mono');
   const deferred = serializeDeferredLayout(checkPublication(pub), typstString, (occ) => labelOf('heading', occ));
   const backendDiags = backendCapabilityDiagnostics(pub);
+  if (colorMode === 'mono') {
+    const block = pub.content.find(b => b.segments?.some(s => s.fg || s.bg));
+    if (block) backendDiags.push({ code: 'I_INLINE_PALETTE_MONO', occurrence: block.occ,
+      prop: 'inline.palette', value: 'mono', detail: '黑白输出将字色改为下划线，底色改为浅灰。' });
+  }
   const lines = [];
   const sourceMap = [];
   const anchors = [];
@@ -697,6 +731,7 @@ export function emitTypst(pub, { preview = false } = {}) {
   const h1Span = page.h1_span_columns === true && columns > 1;
   const contentByOcc = new Map(pub.content.map((b) => [b.occ, b]));
   const emitCtx = {
+    colorMode,
     footnoteDefs,
     bibOrder,
     refMap,
@@ -972,7 +1007,7 @@ function emitSegments(segments, ctx, fromOcc) {
   let idx = 0;
   for (const seg of segments ?? []) {
     if (seg.kind === 'text') {
-      out += typstText(seg.text);
+      out += inlineTextTypst(seg, ctx.colorMode);
     } else if (seg.kind === 'ref') {
       const resolved = ctx.refMap.get(`${fromOcc}|${idx}`) ?? seg.target;
       const targetKind = ctx.kindByOcc.get(resolved) ?? 'heading';

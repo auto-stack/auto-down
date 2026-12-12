@@ -177,21 +177,26 @@ function calloutBodyLines(node) {
 function paragraphSegments(node, diagnostics, nodeId) {
   const segments = [];
   let plainMarks = 0;
-  const pushText = (text) => {
+  const pushText = (text, fg, bg) => {
     if (text === '') return;
     const last = segments[segments.length - 1];
-    if (last && last.kind === 'text') last.text += text;
-    else segments.push({ kind: 'text', text });
+    if (last?.kind === 'text' && last.fg === fg && last.bg === bg) last.text += text;
+    else segments.push({ kind: 'text', text, ...(fg && { fg }), ...(bg && { bg }) });
   };
   for (const span of node.inlines ?? []) {
+    const fg = spanAttr(span, 'fg');
+    const bg = spanAttr(span, 'bg');
+    const href = String(spanAttr(span, 'href') ?? '');
     const math = spanAttr(span, 'math_inline');
+    if ((fg || bg) && (math !== undefined || /^[#@]/.test(href) || /\[\^[\w-]+\]/.test(span.text))) {
+      diagnostics.push(paletteWarning(nodeId, 'structured inline'));
+    }
     if (math !== undefined) {
       segments.push({ kind: 'math', dialect: 'typst', source: String(math) });
       continue;
     }
     const marks = span.marks ?? [];
     if (marks.includes(MARK_LINK)) {
-      const href = String(spanAttr(span, 'href') ?? '');
       if (href.startsWith('#')) {
         // 目标可带显式出现序：（消歧第二次及以后的复用出现）
         const rawTarget = href.slice(1);
@@ -208,7 +213,8 @@ function paragraphSegments(node, diagnostics, nodeId) {
           node_id: nodeId,
           detail: `external link flattened: ${span.text} -> ${href}`,
         });
-        pushText(`${span.text ?? ''}（${href}）`);
+        pushText(span.text ?? '', fg, bg);
+        pushText(`（${href}）`);
       }
       continue;
     }
@@ -217,7 +223,7 @@ function paragraphSegments(node, diagnostics, nodeId) {
       continue;
     }
     if (marks.length > 0) plainMarks += 1;
-    pushText(span.text ?? '');
+    pushText(span.text ?? '', fg, bg);
   }
   // 文本段内扫描脚注标记 `[^label]`
   const out = [];
@@ -231,12 +237,12 @@ function paragraphSegments(node, diagnostics, nodeId) {
     let match;
     while ((match = FOOTNOTE_MARK_RE.exec(seg.text)) !== null) {
       const before = seg.text.slice(lastIndex, match.index);
-      if (before) out.push({ kind: 'text', text: before });
+      if (before) out.push({ ...seg, text: before });
       out.push({ kind: 'footnote', label: match[1] });
       lastIndex = match.index + match[0].length;
     }
     const rest = seg.text.slice(lastIndex);
-    if (rest) out.push({ kind: 'text', text: rest });
+    if (rest) out.push({ ...seg, text: rest });
   }
   return { segments: out, plainMarks };
 }
@@ -245,6 +251,16 @@ function paragraphSegments(node, diagnostics, nodeId) {
  * @param {string} absPath
  * @returns {Promise<{meta: object, blocks: object[], diagnostics: object[], relSource: string}>}
  */
+function hasPalette(node) {
+  return node.inlines?.some(s => spanAttr(s, 'fg') || spanAttr(s, 'bg')) ||
+    node.children?.some(hasPalette);
+}
+
+function paletteWarning(node_id, kind) {
+  return { code: 'W_INLINE_PALETTE_UNSUPPORTED', node_id,
+    detail: `${kind} 暂不支持正文配色，原稿保留颜色` };
+}
+
 export function parseSource(absPath) {
   return parseSourceText(absPath, readFileSync(absPath, 'utf8'));
 }
@@ -275,6 +291,9 @@ export async function parseSourceText(absPath, text, { locate = false } = {}) {
     const rows = bodyRows[index];
     const range = locate ? sourceRange(text, offsets, firstBodyRow + rows.start, firstBodyRow + rows.end) : null;
     const addBlock = (block) => {
+      if (block.kind !== 'paragraph' && hasPalette(node)) {
+        diagnostics.push(paletteWarning(id, block.kind));
+      }
       blocks.push(block);
       if (range) originByBlock.set(block, range);
     };

@@ -16,7 +16,7 @@ use env: get
 use ir: parse_doc_with_sources, parse_options, json_publication, json_error
 use render: build_and_finalize
 
-fn main() {
+pub fn main() {
     let wire = get("PLAN083_WIRE")
     let request = get("PLAN083_REQUEST")
     let styles_wire = get("PLAN083_STYLES")

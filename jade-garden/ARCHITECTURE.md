@@ -26,8 +26,8 @@
 ```
 
 - **web 形态**：29 个 widget `.at` 经 a2ts 生成 Vue SFC；商店逻辑在 `.at`
-  store + ext 视图装配层；后端为 axum 薄壳（或 `JADE_GARDEN_SERVER=vm` 的
-  VM 内服务器，Phase 3 起 e2e 双跑等价）。
+  store + ext 视图装配层；后端为 axum 薄壳（原 `JADE_GARDEN_SERVER=vm` 的 VM 内服务器
+  随旧 AutoVM 退役，auto-lang Plan 1317）。
 - **桌面形态**：同一批 widget DSL 由 AutoVM 解释、iced 原生渲染
   （`auto run -r vm`）；前台以 `use back.api:` 契约调用后端
   （split=HTTP 改写 / merged=宿主派发）。

@@ -17,7 +17,6 @@ jade-garden/
 │   │   ├── tasks.at / agenda.at / query.at / srs.at  # query.at: engine ready, no front view (PLAN-071)
 │   │   ├── unlinked.at     # unlinked-reference scan
 │   │   ├── linkgraph.at    # backlink/outlink/graph assembly + degrees
-│   │   ├── server.at       # VM-mode server entry (JADE_GARDEN_SERVER=vm)
 │   │   ├── jade_server.at  # 28-route VM server (442-c2 adapter)
 │   │   ├── gen.mjs         # dual-emission: a2ts + a2r + deployments
 │   │   └── tests/          # parity/contract gates (node)
@@ -43,8 +42,8 @@ jade-garden/
 | --- | --- | --- |
 | UI runtime | Vue 3 + Vite (DOM) | AutoVM + iced native window |
 | Widgets | 29 `.at` → a2ts → Vue SFCs | the same widget DSL interpreted by the VM renderer |
-| Backend | rust axum shells, or the VM server (`JADE_GARDEN_SERVER=vm`) | rust server over loopback HTTP, or the VM server in-process |
-| Status | primary (e2e 24/24, dual-backend) | plan-022 Phase 4/5: core flows verified |
+| Backend | rust axum shells | rust server over loopback HTTP |
+| Status | primary (e2e 24/24) | plan-022 Phase 4/5: core flows verified |
 
 Both forms read the same `/api/*` contract (`back/auto/api.at`) and the same
 `.at` logic sources.
@@ -59,7 +58,6 @@ pnpm install        # first time
 pnpm dev            # http://localhost:3000 (proxies /api → :8080)
 pnpm build          # vue-tsc + vite build (client-drift gate)
 pnpm test:e2e       # playwright, 24 tests
-JADE_GARDEN_SERVER=vm pnpm test:e2e   # same 24 tests on the VM backend
 ```
 
 ### Backend (Rust / Axum)

@@ -24,8 +24,6 @@ mod tasks_gen;
 mod unlinked;
 mod unlinked_gen;
 mod linkgraph_gen;
-mod vm_dispatch;
-mod vm_server;
 mod whiteboard;
 mod wiki;
 mod workspace;
@@ -66,15 +64,14 @@ async fn main() {
         }
     });
 
-    // Plan 022 Phase 3: JADE_GARDEN_SERVER=vm serves the same /api/* surface
-    // from the AutoVM (Plan 442-c2 pattern) instead of the hand-written axum
-    // router. The file watcher keeps the shared index fresh in both modes.
-    if std::env::var("JADE_GARDEN_SERVER").as_deref() == Ok("vm") {
-        if let Err(e) = vm_server::serve(state.clone()) {
-            error!("VM server failed: {e}");
-            std::process::exit(1);
+    // The AutoVM server (JADE_GARDEN_SERVER=vm, Plan 022 Phase 3) went away
+    // with the legacy AutoVM (auto-lang Plan 1317). The axum router is the
+    // only backend; a stale selector must not be ignored silently.
+    if let Ok(mode) = std::env::var("JADE_GARDEN_SERVER") {
+        if !mode.is_empty() && mode != "axum" {
+            error!("JADE_GARDEN_SERVER={mode:?} is not supported: the AutoVM server was retired; unset it or use \"axum\"");
+            std::process::exit(2);
         }
-        return;
     }
 
     let app = Router::new()

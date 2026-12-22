@@ -29,9 +29,10 @@
 // Index unit divergence (the conversion point for hosts): Auto strings index
 // by UTF-16 code units through a2ts and by Unicode scalar through a2r. Both
 // ends therefore never expose unit offsets — every public offset is a UTF-8
-// byte offset, derived from `char_at` codes by unitBytesAt below, which is
-// exact on both targets (a surrogate PAIR folds 4 + 0 bytes; Rust never sees
-// surrogates).
+// byte offset, derived from the characters themselves (charBytes), which is
+// exact on both targets. unitOffsetOfByte returns the HOST index for one
+// byte offset (UTF-16 unit on TS, scalar on Rust); hosts convert there and
+// nowhere else.
 
 use ial: PreDoc, preprocessMarkdown, startsWithAt, findStr, findStrFrom, hasChar, trimStartStr
 use markdown_parser: scanBlockRows
@@ -87,69 +88,121 @@ pub type SrcApply {
 
 // ------------------------------------------------------------- byte offsets
 
-// UTF-8 bytes of the unit at `i`, or 0 when the unit is the trail half of a
-// surrogate pair (all 4 bytes are counted at the lead unit). A lone
-// surrogate counts 3 (the U+FFFD the encoder must emit); Rust never has one.
-fn unitBytesAt(text str, i int) int {
-    let c = text.char_at(i)
-    if c < 128 { return 1 }
-    if c < 2048 { return 2 }
-    if c >= 55296 {
-        if c <= 57343 {
-            if c <= 56319 {
-                if i + 1 < text.length.to(int) {
-                    let nx = text.char_at(i + 1)
-                    if nx >= 56320 {
-                        if nx <= 57343 {
-                            return 4
+// Indexing (`char_at(i)`, `.slice(i, j)`, `.length`) costs O(i) per use on the
+// Rust target, so nothing below walks a whole document by index. A document
+// is walked through charsOf(): `split("")` yields the code points as strings
+// on TS and on Rust (whose extra edge empty strings are dropped), one pass,
+// O(1) per character on both. (`for c in s` is NOT used: its loop variable is
+// a `char` on Rust, and `c.to(str)` there emits the Debug form `'x'` with
+// quotes — a silent a2r/a2ts divergence; see auto/parser/README.md.)
+// A character string is one unit on Rust and one or two UTF-16 units on TS;
+// its first code tells the two apart (a lead surrogate only exists on TS,
+// where it opens an astral character).
+
+// The characters of `text` as strings, in order. TS `split("")` yields UTF-16
+// units, so a lead + trail surrogate pair is folded back into one astral
+// character; Rust `split("")` yields whole characters plus two edge empty
+// strings, which are dropped. Both end with the code points as strings.
+fn charsOf(text str) List<str> {
+    let raw = text.split("")
+    let rawLen int = raw.length.to(int)
+    var out List<str> = []
+    var i int = 0
+    while i < rawLen {
+        let p = raw[i]
+        var step int = 1
+        if p != "" {
+            var paired bool = false
+            let code = p.char_at(0)
+            if code >= 55296 {
+                if code <= 56319 {
+                    if i + 1 < rawLen {
+                        let q = raw[i + 1]
+                        let qc = q.char_at(0)
+                        if qc >= 56320 {
+                            if qc <= 57343 {
+                                out.push(p + q)
+                                step = 2
+                                paired = true
+                            }
                         }
                     }
                 }
-                return 3
             }
-            if i > 0 {
-                let pv = text.char_at(i - 1)
-                if pv >= 55296 {
-                    if pv <= 56319 {
-                        return 0
-                    }
-                }
+            if !paired {
+                out.push(p)
             }
-            return 3
         }
+        i += step
     }
-    if c < 65536 { return 3 }
+    return out
+}
+
+// UTF-8 bytes of one character.
+fn charBytes(c str) int {
+    let code = c.char_at(0)
+    if code < 128 { return 1 }
+    if code < 2048 { return 2 }
+    if code >= 55296 {
+        if code <= 56319 { return 4 }
+    }
+    if code < 65536 { return 3 }
     return 4
+}
+
+// Host index units of one character: UTF-16 units on TS, scalars on Rust.
+fn charUnits(c str) int {
+    let code = c.char_at(0)
+    if code >= 55296 {
+        if code <= 56319 { return 2 }
+    }
+    return 1
+}
+
+// Unicode code point of one character.
+fn charCodePoint(c str) int {
+    let code = c.char_at(0)
+    if code >= 55296 {
+        if code <= 56319 {
+            let lo = c.char_at(1)
+            var hi int = code - 55296
+            var t int = hi * 1024
+            var cp int = 65536 + t
+            cp += lo - 56320
+            return cp
+        }
+        if code <= 57343 { return 65533 }
+    }
+    return code
 }
 
 pub fn byteLengthOf(text str) int {
     var n int = 0
+    let chars = charsOf(text)
     var i int = 0
-    let len int = text.length.to(int)
-    while i < len {
-        let b = unitBytesAt(text, i)
-        n += b
+    while i < chars.length.to(int) {
+        n += charBytes(chars[i])
         i += 1
     }
     return n
 }
 
-// Unit index of the UTF-8 byte offset `byteAt`, or -1 when it falls inside a
+// Host index of the UTF-8 byte offset `byteAt`, or -1 when it falls inside a
 // code point (or past the end). This is the byte <-> host-index conversion.
 pub fn unitOffsetOfByte(text str, byteAt int) int {
     if byteAt < 0 { return -1 }
     var bp int = 0
+    var u int = 0
+    let chars = charsOf(text)
     var i int = 0
-    let len int = text.length.to(int)
-    while i < len {
-        let b = unitBytesAt(text, i)
-        if b > 0 {
-            if bp == byteAt { return i }
-        }
-        bp += b
+    while i < chars.length.to(int) {
+        if bp == byteAt { return u }
+        let cs = chars[i]
+        bp += charBytes(cs)
+        u += charUnits(cs)
         i += 1
     }
-    if bp == byteAt { return len }
+    if bp == byteAt { return u }
     return -1
 }
 
@@ -162,12 +215,30 @@ pub fn isByteBoundary(text str, byteAt int) bool {
 // Original-text slice by UTF-8 byte range; "" when either bound is not a
 // boundary or the range is empty/inverted.
 pub fn sliceBytes(text str, a int, b int) str {
-    let ua = unitOffsetOfByte(text, a)
-    let ub = unitOffsetOfByte(text, b)
-    if ua == -1 { return "" }
-    if ub == -1 { return "" }
-    if ua > ub { return "" }
-    return text.slice(ua, ub)
+    if a < 0 { return "" }
+    if a > b { return "" }
+    var out str = ""
+    var bp int = 0
+    var started bool = false
+    var finished bool = false
+    let chars = charsOf(text)
+    var i int = 0
+    while i < chars.length.to(int) {
+        if bp == a { started = true }
+        if bp == b {
+            finished = true
+            break
+        }
+        let cs = chars[i]
+        if started { out += cs }
+        bp += charBytes(cs)
+        i += 1
+    }
+    if !started { return "" }
+    if !finished {
+        if bp != b { return "" }
+    }
+    return out
 }
 
 // Content version: length + two exact-integer polynomial hashes over the
@@ -176,45 +247,28 @@ pub fn sliceBytes(text str, a int, b int) str {
 pub fn sourceVersion(src str) str {
     var h1 int = 5381
     var h2 int = 5381
-    var pending int = 0
+    let chars = charsOf(src)
     var i int = 0
-    let len int = src.length.to(int)
-    while i < len {
-        let c = src.char_at(i)
-        var cp int = c
-        if c >= 55296 {
-            if c <= 56319 {
-                pending = c
-                cp = -1
-            }
-        }
-        if c >= 56320 {
-            if c <= 57343 {
-                cp = 65533
-                if pending != 0 {
-                    var hi int = pending - 55296
-                    var lo int = c - 56320
-                    var t int = hi * 1024
-                    cp = 65536 + t
-                    cp += lo
-                    pending = 0
-                }
-            }
-        }
-        if cp >= 0 {
-            var a int = h1 * 131
-            var b int = h2 * 137
-            a += cp
-            b += cp
-            h1 = a % 1000000007
-            h2 = b % 998244353
-        }
+    while i < chars.length.to(int) {
+        let cs = chars[i]
+        let cp = charCodePoint(cs)
+        var a int = h1 * 131
+        var b int = h2 * 137
+        a += cp
+        b += cp
+        h1 = a % 1000000007
+        h2 = b % 998244353
         i += 1
     }
     let total = byteLengthOf(src)
     let head = "b" + total.to(str) + ":"
     let tail = h1.to(str) + ":" + h2.to(str)
     return head + tail
+}
+
+fn srcWithoutBom(src str) str {
+    if bomBytesOf(src) == 0 { return src }
+    return src.slice(1, src.length.to(int))
 }
 
 fn bomBytesOf(src str) int {
@@ -546,7 +600,13 @@ pub fn parseSourceMap(src str, format str) SrcDoc {
     let bom int = bomBytesOf(src)
     let lines = src.split("\n")
     let starts = lineStartBytes(lines)
-    let pd = preprocessMarkdown(src)
+    // The block rows come from the real parser, fed the text WITHOUT a
+    // leading BOM: that parser trims a line with `.trim()`, which strips
+    // U+FEFF on the TS target and keeps it on Rust — the first row of a BOM
+    // file would otherwise read differently on the two ends. Row indices are
+    // unchanged, so the mapping below still addresses the original bytes.
+    let scan = srcWithoutBom(src)
+    let pd = preprocessMarkdown(scan)
     let mlines = pd.md.split("\n")
     let rows = scanBlockRows(mlines)
     let rowCount int = lines.length.to(int)

@@ -110,51 +110,94 @@ export class SrcApply {
     }
 }
 
-export function unitBytesAt(text: string, i: number): number {
-    const c = text.charCodeAt(i);
-    if (c < 128) {
-        return 1;
-    }
-    if (c < 2048) {
-        return 2;
-    }
-    if (c >= 55296) {
-        if (c <= 57343) {
-            if (c <= 56319) {
-                if (i + 1 < Number(text.length)) {
-                    const nx = text.charCodeAt(i + 1);
-                    if (nx >= 56320) {
-                        if (nx <= 57343) {
-                            return 4;
+export function charsOf(text: string): string[] {
+    const raw = text.split("");
+    const rawLen: number = Number(raw.length);
+    let out: string[] = [];
+    let i: number = 0;
+    while (i < rawLen) {
+        const p = raw[i];
+        let step: number = 1;
+        if (p != "") {
+            let paired: boolean = false;
+            const code = p.charCodeAt(0);
+            if (code >= 55296) {
+                if (code <= 56319) {
+                    if (i + 1 < rawLen) {
+                        const q = raw[i + 1];
+                        const qc = q.charCodeAt(0);
+                        if (qc >= 56320) {
+                            if (qc <= 57343) {
+                                out.push(p + q);
+                                step = 2;
+                                paired = true;
+                            }
                         }
                     }
                 }
-                return 3;
             }
-            if (i > 0) {
-                const pv = text.charCodeAt(i - 1);
-                if (pv >= 55296) {
-                    if (pv <= 56319) {
-                        return 0;
-                    }
-                }
+            if (!paired) {
+                out.push(p);
             }
-            return 3;
+        }
+        i += step;
+    }
+    return out;
+}
+
+export function charBytes(c: string): number {
+    const code = c.charCodeAt(0);
+    if (code < 128) {
+        return 1;
+    }
+    if (code < 2048) {
+        return 2;
+    }
+    if (code >= 55296) {
+        if (code <= 56319) {
+            return 4;
         }
     }
-    if (c < 65536) {
+    if (code < 65536) {
         return 3;
     }
     return 4;
 }
 
+export function charUnits(c: string): number {
+    const code = c.charCodeAt(0);
+    if (code >= 55296) {
+        if (code <= 56319) {
+            return 2;
+        }
+    }
+    return 1;
+}
+
+export function charCodePoint(c: string): number {
+    const code = c.charCodeAt(0);
+    if (code >= 55296) {
+        if (code <= 56319) {
+            const lo = c.charCodeAt(1);
+            let hi: number = code - 55296;
+            let t: number = hi * 1024;
+            let cp: number = 65536 + t;
+            cp += lo - 56320;
+            return cp;
+        }
+        if (code <= 57343) {
+            return 65533;
+        }
+    }
+    return code;
+}
+
 export function byteLengthOf(text: string): number {
     let n: number = 0;
+    const chars = charsOf(text);
     let i: number = 0;
-    const len: number = Number(text.length);
-    while (i < len) {
-        const b = unitBytesAt(text, i);
-        n += b;
+    while (i < Number(chars.length)) {
+        n += charBytes(chars[i]);
         i += 1;
     }
     return n;
@@ -165,20 +208,20 @@ export function unitOffsetOfByte(text: string, byteAt: number): number {
         return -1;
     }
     let bp: number = 0;
+    let u: number = 0;
+    const chars = charsOf(text);
     let i: number = 0;
-    const len: number = Number(text.length);
-    while (i < len) {
-        const b = unitBytesAt(text, i);
-        if (b > 0) {
-            if (bp == byteAt) {
-                return i;
-            }
+    while (i < Number(chars.length)) {
+        if (bp == byteAt) {
+            return u;
         }
-        bp += b;
+        const cs = chars[i];
+        bp += charBytes(cs);
+        u += charUnits(cs);
         i += 1;
     }
     if (bp == byteAt) {
-        return len;
+        return u;
     }
     return -1;
 }
@@ -192,62 +235,71 @@ export function isByteBoundary(text: string, byteAt: number): boolean {
 }
 
 export function sliceBytes(text: string, a: number, b: number): string {
-    const ua = unitOffsetOfByte(text, a);
-    const ub = unitOffsetOfByte(text, b);
-    if (ua == -1) {
+    if (a < 0) {
         return "";
     }
-    if (ub == -1) {
+    if (a > b) {
         return "";
     }
-    if (ua > ub) {
+    let out: string = "";
+    let bp: number = 0;
+    let started: boolean = false;
+    let finished: boolean = false;
+    const chars = charsOf(text);
+    let i: number = 0;
+    while (i < Number(chars.length)) {
+        if (bp == a) {
+            started = true;
+        }
+        if (bp == b) {
+            finished = true;
+            break;
+        }
+        const cs = chars[i];
+        if (started) {
+            out += cs;
+        }
+        bp += charBytes(cs);
+        i += 1;
+    }
+    if (!started) {
         return "";
     }
-    return text.slice(ua, ub);
+    if (!finished) {
+        if (bp != b) {
+            return "";
+        }
+    }
+    return out;
 }
 
 export function sourceVersion(src: string): string {
     let h1: number = 5381;
     let h2: number = 5381;
-    let pending: number = 0;
+    const chars = charsOf(src);
     let i: number = 0;
-    const len: number = Number(src.length);
-    while (i < len) {
-        const c = src.charCodeAt(i);
-        let cp: number = c;
-        if (c >= 55296) {
-            if (c <= 56319) {
-                pending = c;
-                cp = -1;
-            }
-        }
-        if (c >= 56320) {
-            if (c <= 57343) {
-                cp = 65533;
-                if (pending != 0) {
-                    let hi: number = pending - 55296;
-                    let lo: number = c - 56320;
-                    let t: number = hi * 1024;
-                    cp = 65536 + t;
-                    cp += lo;
-                    pending = 0;
-                }
-            }
-        }
-        if (cp >= 0) {
-            let a: number = h1 * 131;
-            let b: number = h2 * 137;
-            a += cp;
-            b += cp;
-            h1 = a % 1000000007;
-            h2 = b % 998244353;
-        }
+    while (i < Number(chars.length)) {
+        const cs = chars[i];
+        const cp = charCodePoint(cs);
+        let a: number = h1 * 131;
+        let b: number = h2 * 137;
+        a += cp;
+        b += cp;
+        h1 = a % 1000000007;
+        h2 = b % 998244353;
         i += 1;
     }
     const total = byteLengthOf(src);
     const head: string = "b" + String(total) + ":";
     const tail: string = String(h1) + ":" + String(h2);
     return head + tail;
+}
+
+export function srcWithoutBom(src: string): string {
+    if (bomBytesOf(src) == 0) {
+        return src;
+    }
+    return src.slice(1, Number(src.length));
 }
 
 export function bomBytesOf(src: string): number {
@@ -626,7 +678,14 @@ export function parseSourceMap(src: string, format: string): SrcDoc {
     const bom: number = bomBytesOf(src);
     const lines = src.split("\n");
     const starts = lineStartBytes(lines);
-    const pd = preprocessMarkdown(src);
+    
+
+
+
+
+
+    const scan = srcWithoutBom(src);
+    const pd = preprocessMarkdown(scan);
     const mlines = pd.md.split("\n");
     const rows = scanBlockRows(mlines);
     const rowCount: number = Number(lines.length);

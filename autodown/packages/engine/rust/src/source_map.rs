@@ -59,51 +59,97 @@ pub struct SrcApply {
     pub applied: Vec<SrcApplied>,
 }
 
-fn unitBytesAt(text: &str, i: i64) -> i64 {
-    let c = text.chars().nth((i) as usize).unwrap_or('\0') as i64;
-    if c < 128 {
-        return 1;
-    }
-    if c < 2048 {
-        return 2;
-    }
-    if c >= 55296 {
-        if c <= 57343 {
-            if c <= 56319 {
-                if i + 1 < (text.chars().count() as i64) {
-                    let nx = text.chars().nth((i + 1) as usize).unwrap_or('\0') as i64;
-                    if nx >= 56320 {
-                        if nx <= 57343 {
-                            return 4;
+fn charsOf(text: &str) -> Vec<String> {
+    let raw = text
+        .split("")
+        .map(|s| s.to_string())
+        .collect::<Vec<String>>();
+    let rawLen: i64 = (raw.len() as i64);
+    let mut out: Vec<String> = vec![];
+    let mut i: i64 = 0;
+    while i < rawLen {
+        let p = raw[(i) as usize].clone();
+        let mut step: i64 = 1;
+        if p != "" {
+            let mut paired: bool = false;
+            let code = p.chars().nth((0) as usize).unwrap_or('\0') as i64;
+            if code >= 55296 {
+                if code <= 56319 {
+                    if i + 1 < rawLen {
+                        let q = raw[(i + 1) as usize].clone();
+                        let qc = q.chars().nth((0) as usize).unwrap_or('\0') as i64;
+                        if qc >= 56320 {
+                            if qc <= 57343 {
+                                out.push(format!("{}{}", p, q));
+                                step = 2;
+                                paired = true;
+                            }
                         }
                     }
                 }
-                return 3;
             }
-            if i > 0 {
-                let pv = text.chars().nth((i - 1) as usize).unwrap_or('\0') as i64;
-                if pv >= 55296 {
-                    if pv <= 56319 {
-                        return 0;
-                    }
-                }
+            if !(paired) {
+                out.push(p.to_string());
             }
-            return 3;
+        }
+        i += step;
+    }
+    return out;
+}
+
+fn charBytes(c: &str) -> i64 {
+    let code = c.chars().nth((0) as usize).unwrap_or('\0') as i64;
+    if code < 128 {
+        return 1;
+    }
+    if code < 2048 {
+        return 2;
+    }
+    if code >= 55296 {
+        if code <= 56319 {
+            return 4;
         }
     }
-    if c < 65536 {
+    if code < 65536 {
         return 3;
     }
     return 4;
 }
 
+fn charUnits(c: &str) -> i64 {
+    let code = c.chars().nth((0) as usize).unwrap_or('\0') as i64;
+    if code >= 55296 {
+        if code <= 56319 {
+            return 2;
+        }
+    }
+    return 1;
+}
+
+fn charCodePoint(c: &str) -> i64 {
+    let code = c.chars().nth((0) as usize).unwrap_or('\0') as i64;
+    if code >= 55296 {
+        if code <= 56319 {
+            let lo = c.chars().nth((1) as usize).unwrap_or('\0') as i64;
+            let mut hi: i64 = code - 55296;
+            let mut t: i64 = hi * 1024;
+            let mut cp: i64 = 65536 + t;
+            cp += lo - 56320;
+            return cp;
+        }
+        if code <= 57343 {
+            return 65533;
+        }
+    }
+    return code;
+}
+
 pub fn byteLengthOf(text: &str) -> i64 {
     let mut n: i64 = 0;
+    let chars = charsOf(text);
     let mut i: i64 = 0;
-    let len: i64 = (text.chars().count() as i64);
-    while i < len {
-        let b = unitBytesAt(text, i);
-        n += b;
+    while i < (chars.len() as i64) {
+        n += charBytes(chars[(i) as usize].as_str());
         i += 1;
     }
     return n;
@@ -114,20 +160,20 @@ pub fn unitOffsetOfByte(text: &str, byteAt: i64) -> i64 {
         return -1;
     }
     let mut bp: i64 = 0;
+    let mut u: i64 = 0;
+    let chars = charsOf(text);
     let mut i: i64 = 0;
-    let len: i64 = (text.chars().count() as i64);
-    while i < len {
-        let b = unitBytesAt(text, i);
-        if b > 0 {
-            if bp == byteAt {
-                return i;
-            }
+    while i < (chars.len() as i64) {
+        if bp == byteAt {
+            return u;
         }
-        bp += b;
+        let cs = chars[(i) as usize].clone();
+        bp += charBytes(cs.as_str());
+        u += charUnits(cs.as_str());
         i += 1;
     }
     if bp == byteAt {
-        return len;
+        return u;
     }
     return -1;
 }
@@ -141,21 +187,78 @@ pub fn isByteBoundary(text: &str, byteAt: i64) -> bool {
 }
 
 pub fn sliceBytes(text: &str, a: i64, b: i64) -> String {
-    let ua = unitOffsetOfByte(text, a);
-    let ub = unitOffsetOfByte(text, b);
-    if ua == -1 {
+    if a < 0 {
         return "".to_string();
     }
-    if ub == -1 {
+    if a > b {
         return "".to_string();
     }
-    if ua > ub {
+    let mut out: String = "".to_string();
+    let mut bp: i64 = 0;
+    let mut started: bool = false;
+    let mut finished: bool = false;
+    let chars = charsOf(text);
+    let mut i: i64 = 0;
+    while i < (chars.len() as i64) {
+        if bp == a {
+            started = true;
+        }
+        if bp == b {
+            finished = true;
+            break;
+        }
+        let cs = chars[(i) as usize].clone();
+        if started {
+            out += &cs;
+        }
+        bp += charBytes(cs.as_str());
+        i += 1;
+    }
+    if !(started) {
         return "".to_string();
+    }
+    if !(finished) {
+        if bp != b {
+            return "".to_string();
+        }
+    }
+    return out;
+}
+
+pub fn sourceVersion(src: &str) -> String {
+    let mut h1: i64 = 5381;
+    let mut h2: i64 = 5381;
+    let chars = charsOf(src);
+    let mut i: i64 = 0;
+    while i < (chars.len() as i64) {
+        let cs = chars[(i) as usize].clone();
+        let cp = charCodePoint(cs.as_str());
+        let mut a: i64 = h1 * 131;
+        let mut b: i64 = h2 * 137;
+        a += cp;
+        b += cp;
+        h1 = a % 1000000007;
+        h2 = b % 998244353;
+        i += 1;
+    }
+    let total = byteLengthOf(src);
+    let head: String = format!("{}{}", format!("{}{}", "b", format!("{:?}", total)), ":");
+    let tail: String = format!(
+        "{}{}",
+        format!("{}{}", format!("{:?}", h1), ":"),
+        format!("{:?}", h2)
+    );
+    return format!("{}{}", head, tail);
+}
+
+fn srcWithoutBom(src: &str) -> String {
+    if bomBytesOf(src) == 0 {
+        return src.to_string();
     }
     return {
-        let __a2r_s = &(text);
-        let __a2r_a = (ua) as usize;
-        let __a2r_b = (ub) as usize;
+        let __a2r_s = &(src);
+        let __a2r_a = (1) as usize;
+        let __a2r_b = (src.chars().count() as i64) as usize;
         let __a2r_n = __a2r_s.chars().count();
         assert!(
             __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
@@ -168,54 +271,6 @@ pub fn sliceBytes(text: &str, a: i64, b: i64) -> String {
             .collect::<String>()
     }
     .to_string();
-}
-
-pub fn sourceVersion(src: &str) -> String {
-    let mut h1: i64 = 5381;
-    let mut h2: i64 = 5381;
-    let mut pending: i64 = 0;
-    let mut i: i64 = 0;
-    let len: i64 = (src.chars().count() as i64);
-    while i < len {
-        let c = src.chars().nth((i) as usize).unwrap_or('\0') as i64;
-        let mut cp: i64 = c;
-        if c >= 55296 {
-            if c <= 56319 {
-                pending = c;
-                cp = -1;
-            }
-        }
-        if c >= 56320 {
-            if c <= 57343 {
-                cp = 65533;
-                if pending != 0 {
-                    let mut hi: i64 = pending - 55296;
-                    let mut lo: i64 = c - 56320;
-                    let mut t: i64 = hi * 1024;
-                    cp = 65536 + t;
-                    cp += lo;
-                    pending = 0;
-                }
-            }
-        }
-        if cp >= 0 {
-            let mut a: i64 = h1 * 131;
-            let mut b: i64 = h2 * 137;
-            a += cp;
-            b += cp;
-            h1 = a % 1000000007;
-            h2 = b % 998244353;
-        }
-        i += 1;
-    }
-    let total = byteLengthOf(src);
-    let head: String = format!("{}{}", format!("{}{}", "b", format!("{:?}", total)), ":");
-    let tail: String = format!(
-        "{}{}",
-        format!("{}{}", format!("{:?}", h1), ":"),
-        format!("{:?}", h2)
-    );
-    return format!("{}{}", head, tail);
 }
 
 fn bomBytesOf(src: &str) -> i64 {
@@ -737,7 +792,9 @@ pub fn parseSourceMap(src: &str, format: &str) -> SrcDoc {
         .map(|s| s.to_string())
         .collect::<Vec<String>>();
     let starts = lineStartBytes(lines.clone());
-    let pd = preprocessMarkdown(src);
+
+    let scan = srcWithoutBom(src);
+    let pd = preprocessMarkdown(scan.as_str());
     let mlines = pd
         .md
         .split("\n")

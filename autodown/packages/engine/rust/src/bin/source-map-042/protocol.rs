@@ -83,7 +83,9 @@ fn map_answer(seq: usize, src: &str) -> Vec<u8> {
             )
             .as_bytes(),
         );
-        blob(&mut out, &s.target);
+        // the length is the last field of the segment line: bytes + terminator
+        out.extend_from_slice(s.target.as_bytes());
+        out.push(b'\n');
     }
     out
 }

@@ -86,7 +86,7 @@ function roundtripAnswer(id: string, src: string, patches: SrcPatch[]): string {
   }
   const back = applySourcePatches(first.text, first.version, invertPatches(first.applied))
   const restored = back.ok && utf8(back.text).equals(utf8(src)) ? 1 : 0
-  let out = `R ${id} ROUNDTRIP 1 ${blob(first.text)}${restored} ${back.ok ? 1 : 0} ${back.version === sourceVersion(src) ? 1 : 0}\n`
+  let out = `R ${id} ROUNDTRIP 1\n${blob(first.text)}${restored} ${back.ok ? 1 : 0} ${back.version === sourceVersion(src) ? 1 : 0}\n`
   out += `${num(back.errors.length)}\n`
   for (const e of back.errors) out += `${e}\n`
   return out

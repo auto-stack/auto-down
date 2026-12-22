@@ -178,6 +178,23 @@ V-04 交回 AutoPub 011 的最终交接数据位于 `D:/autostack/plan-artifacts
 - 默认分支 `canonical_verified`（均在主检出 `D:/autostack/auto-down` 字面路径执行，`PLAN082_AUTO` 指向上述 `87c1b5f5...` 二进制；主检出 parser 用 esbuild 0.28.1 显式准备 99.1ms，准备前后 `git status --porcelain` 不变）：V-01 `node --test scripts/long-manuscripts.test.mjs` 9/9 pass（套件 31.034s，最大单例 7565.453ms <10s）；V-03 `node tests/perf.mjs` 三档全 success（4/5/34 页，`engine=ace`，`autoIdentity.sha256` 全等于该二进制，`released=true`，wire 4,839/8,387/90,091，墙钟 456.557s）；短稿回归 `node --test tests/session.test.mjs` exit 0（8/8 pass，212.562s）；正式 CLI `publish.mjs --auto-engine ace` PDF 导出 exit 0 且 `run-report.ok=true`（11.170s）。跑完全套后主检出 `git status --porcelain` 与运行前一致（`porcelain_unchanged_after_tests=true`）。AutoLang 主检出 `master`=`e8fbe95a9`，`auto-lang-ace-host` 目录与 HEAD diff 为空。
 - 仅归档本计划到 AutoDown `docs/plans/archived/` 并提交本仓 `docs/reports/090-publishing-long-manuscripts.md` 报告；AutoLang 不建、不移、不归档任何计划文件，不修改 AutoLang `.next-id`。AutoPub 011 计划保持 `drafting` 原状，其原生验收按 §9 交接范围跟进。最终 `archived` 提交哈希与 `cleaned` 清理/守卫/证据折叠记录在合并后的路径限定提交中补齐。
 
+2026-12-23 · merge `cleaned` 前置证据折叠（在删除 `plan-artifacts` 与暂存工作树前折叠进本归档计划，全部摘要已入 Git）：
+
+- V-04 交回 AutoPub 011 的持久交接数据（替代原暂存文件路径 `plan-artifacts/plan-090/handoff-to-autopub-011.json`；二进制为 AutoMan `fab61ef` 源在合并后 AutoLang `master` `e8fbe95a9` 下 dev 构建，SHA-256 `87c1b5f5f4a5035e1afd6450f0c12dfacd3c4cf38f0e6cae2e8dad03bd76f19e`）：
+  - 最终交付提交：AutoDown `master` 代码/文档/Review 落地至 `5217a42`（本归档与报告提交 `673be35`）、AutoLang `master` `e8fbe95a9e78b7f9b661f975b921f305cfa050dc`；AutoPub 011 观测基线 `a749dde`（工作树 `C:/Users/zhaop/.codex/worktrees/pub-011/auto-pub`，保持 `drafting`）。
+  - 模板文件 SHA-256（交付版）：`ace_entry.at` = `b8b147c9420290f0f8fca97defe200f47d1296ad29f2b800ec2c71204e0bcaec`；`publication.at` = `00435af86133829702d5178ff52a6e17141a0bc6ee26be1b2a44328df5800d89`；`main.at` = `1d30b8ebe3583df902248ebba3e37491502fab5b1ddd092eda912bbf8709eeae`（`ir.at`/`style.at` 在 master 与含 089 分支上因 089 行存在哈希差异，master 文件哈希由 `git rev-parse master:autodown/prototypes/publishing/templates/<名>` 直接取得）。
+  - 三档输入确定性指纹：`paper` wire UTF-16 4,839 / 源字符 3,002；`middle` wire UTF-16 8,387（UTF-8 14,291，wire SHA-256 `31d131ca...e54a73`）/ 源字符 5,175；`long` wire UTF-16 90,091（UTF-8 154,783，wire SHA-256 `37cb6d15...985031`）/ 源字符 54,073；PDF 页数 4 / 5 / 34。
+  - 独立实稿 `prepare-long-manuscript.mjs`（8 个固定 git blob：`e8f052feb8df, 3c636bafcf75, f4d9f11e6789, 1f3b2ee24dd5, 14e1352babe9, e794197bf4c6, c0a42f8e2884, 602c649491f3`）：源 UTF-16 46003 / UTF-8 95444 / SHA-256 `3795068ac645a945b7f5050055a8cdac27785e0ef371041f9e3b53b6d73b3730`；wire UTF-16 65964 / UTF-8 115467 / SHA-256 `dbd3f355dbd3429b529c0802d276f7ebf926784ac6fbbe2d783853edf2beb116`；默认 academic 24 页。
+  - 宿主预算常量与传输合同：自带 `ace_entry.at` 单 `str` stdin（`AceRequest.input`）；`PUBLICATION_ACE_MAX_STEPS=800000000`、`PUBLICATION_ACE_MAX_SLOT_BYTES=67108864`、`PUBLICATION_ACE_WALL_MS=240000`（宿主环境 `AUTODOWN_ACE_WALL_MS` 可调）；AutoLang 范围 1..=1,000,000,000 步与 1..=268,435,456 槽字节，非法/未设置回退 50M 步与 8 MiB 槽，仅改本次局部 `ExecLimits`。
+  - 复现命令与环境：`AUTOPUB_AUTODOWN` 指交付后 AutoDown `autodown/prototypes/publishing`（主检出或对应 master 提交检出），`PLAN082_AUTO`/`AUTOPUB_ACE_AUTO` 指以合并后 AutoLang `master` 构建的 AutoMan dev `auto.exe`（`cargo build --offline -p auto --bin auto`），`AUTOPUB_AUTO_ENGINE=ace`，`PLAN085_PYTHON` 指 AutoPub `.tools/venv` Python；随后运行 AutoPub `node tests/perf.mjs <新报告>`、`node --test tests/session.test.mjs`、`node tests/prepare-long-manuscript.mjs <新目录>`；AutoLang 运行 `cargo t ace-facade`（先 `--prepare-only` 再 `--run-prepared`）。
+  - 明确留给 AutoPub 011 的待验项（011 原生完整通过 ≠ 上游 090 已验项）：
+    - AutoPub 011 remains status: drafting and untouched (native wanted_pages/request_visible_pages and V-02 window/cache/late-response behavior not claimed by 090).
+    - Native V-01/V-02/V-03 on 011 own branch: build 011 release auto-pub.exe, run node tests/perf.mjs and node --test tests/session.test.mjs on merged AutoDown master (090 + 089 + 010 integration per order), native first-visible-frame timing, viewport +/-1 neighbor loading, page jumping/late response/cache bound, peak RSS and exit release.
+    - 30-50 page native real-manuscript V-03: 3-round performance medians, native scroll/first-frame/position/restore/export PDF identity and 008 integration after merge.
+    - Linux native/platform verification stays under 004; PDF byte hashes are session/revision-bound (Typst embeds build timestamp so cross-process PDF bytes differ).
+
+- 删除前暂存区 `D:/autostack/plan-artifacts/plan-090` 实测统计：320 个文件、7054681 字节；关键报告内容已在本计划 §9 表格与上文中完整摘要，正式 Review 与交付报告已分别在 Git `docs/reviews/090-publishing-long-manuscripts.md` 与 `docs/reports/090-publishing-long-manuscripts.md` 中。清理明细与保留索引更新在随后的 `cleaned` 路径限定收据提交中记录。
+
 ## 10. 待澄清事项
 
 T-01 确认旧入口、当前 AutoMan 及同组依赖可用性。T-03 用实测选定有限步数和墙钟策略。若必须放宽其他全局约束，先记录阻塞和原因，保持现有保护。

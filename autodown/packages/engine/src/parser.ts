@@ -31,3 +31,25 @@ export type {
 
 // The publication adapter needs the exact source rows consumed by each top-level block.
 export { locateBlockRows } from './parser/source-ranges'
+// PLAN-042: the coordinate layer shared by source editing, rich text, links
+// and the outline. Offsets are UTF-8 bytes of the ORIGINAL text (half-open,
+// 0 = first byte of the file, BOM counted but not editable); the block tree
+// above stays the normalized view and is never an expectation for the source.
+export {
+  applySourcePatches,
+  byteLengthOf,
+  invertPatches,
+  isByteBoundary,
+  parseSourceMap,
+  sliceBytes,
+  sourceVersion,
+  unitOffsetOfByte,
+} from './parser/source-map'
+export type {
+  SrcApply,
+  SrcApplied,
+  SrcBlock,
+  SrcDoc,
+  SrcPatch,
+  SrcSegment,
+} from './parser/source-map'

@@ -1,0 +1,930 @@
+/**
+ * AutoDown Core — source map and byte-range patch kernel (PLAN-042).
+ *
+ * GENERATED FILE — do not edit by hand.
+ * Source: auto/source_map.at (Auto language). Regenerate with: pnpm gen
+ * (see auto/README.md for the pipeline and the applied post-fixes)
+ */
+
+import { PreDoc, preprocessMarkdown, startsWithAt, findStr, findStrFrom, hasChar, trimStartStr } from "./ial.js";
+import { scanBlockRows } from "./markdown-parser.js";
+
+
+
+
+export class SrcSegment {
+    kind: string;
+    start: number;
+    end: number;
+    targetStart: number;
+    targetEnd: number;
+    target: string;
+    block: number;
+
+    constructor(kind: string, start: number, end: number, targetStart: number, targetEnd: number, target: string, block: number) {
+        this.kind = kind;
+        this.start = start;
+        this.end = end;
+        this.targetStart = targetStart;
+        this.targetEnd = targetEnd;
+        this.target = target;
+        this.block = block;
+    }
+}
+
+export class SrcBlock {
+    kind: string;
+    start: number;
+    end: number;
+
+    constructor(kind: string, start: number, end: number) {
+        this.kind = kind;
+        this.start = start;
+        this.end = end;
+    }
+}
+
+export class SrcDoc {
+    format: string;
+    version: string;
+    byteLength: number;
+    bomBytes: number;
+    locatable: boolean;
+    errors: string[];
+    blocks: SrcBlock[];
+    segments: SrcSegment[];
+
+    constructor(format: string, version: string, byteLength: number, bomBytes: number, locatable: boolean, errors: string[], blocks: SrcBlock[], segments: SrcSegment[]) {
+        this.format = format;
+        this.version = version;
+        this.byteLength = byteLength;
+        this.bomBytes = bomBytes;
+        this.locatable = locatable;
+        this.errors = errors;
+        this.blocks = blocks;
+        this.segments = segments;
+    }
+}
+
+export class SrcPatch {
+    start: number;
+    end: number;
+    text: string;
+
+    constructor(start: number, end: number, text: string) {
+        this.start = start;
+        this.end = end;
+        this.text = text;
+    }
+}
+
+export class SrcApplied {
+    start: number;
+    end: number;
+    before: string;
+    after: string;
+
+    constructor(start: number, end: number, before: string, after: string) {
+        this.start = start;
+        this.end = end;
+        this.before = before;
+        this.after = after;
+    }
+}
+
+export class SrcApply {
+    ok: boolean;
+    reason: string;
+    errors: string[];
+    text: string;
+    version: string;
+    applied: SrcApplied[];
+
+    constructor(ok: boolean, reason: string, errors: string[], text: string, version: string, applied: SrcApplied[]) {
+        this.ok = ok;
+        this.reason = reason;
+        this.errors = errors;
+        this.text = text;
+        this.version = version;
+        this.applied = applied;
+    }
+}
+
+export function unitBytesAt(text: string, i: number): number {
+    const c = text.charCodeAt(i);
+    if (c < 128) {
+        return 1;
+    }
+    if (c < 2048) {
+        return 2;
+    }
+    if (c >= 55296) {
+        if (c <= 57343) {
+            if (c <= 56319) {
+                if (i + 1 < Number(text.length)) {
+                    const nx = text.charCodeAt(i + 1);
+                    if (nx >= 56320) {
+                        if (nx <= 57343) {
+                            return 4;
+                        }
+                    }
+                }
+                return 3;
+            }
+            if (i > 0) {
+                const pv = text.charCodeAt(i - 1);
+                if (pv >= 55296) {
+                    if (pv <= 56319) {
+                        return 0;
+                    }
+                }
+            }
+            return 3;
+        }
+    }
+    if (c < 65536) {
+        return 3;
+    }
+    return 4;
+}
+
+export function byteLengthOf(text: string): number {
+    let n: number = 0;
+    let i: number = 0;
+    const len: number = Number(text.length);
+    while (i < len) {
+        const b = unitBytesAt(text, i);
+        n += b;
+        i += 1;
+    }
+    return n;
+}
+
+export function unitOffsetOfByte(text: string, byteAt: number): number {
+    if (byteAt < 0) {
+        return -1;
+    }
+    let bp: number = 0;
+    let i: number = 0;
+    const len: number = Number(text.length);
+    while (i < len) {
+        const b = unitBytesAt(text, i);
+        if (b > 0) {
+            if (bp == byteAt) {
+                return i;
+            }
+        }
+        bp += b;
+        i += 1;
+    }
+    if (bp == byteAt) {
+        return len;
+    }
+    return -1;
+}
+
+export function isByteBoundary(text: string, byteAt: number): boolean {
+    const u = unitOffsetOfByte(text, byteAt);
+    if (u == -1) {
+        return false;
+    }
+    return true;
+}
+
+export function sliceBytes(text: string, a: number, b: number): string {
+    const ua = unitOffsetOfByte(text, a);
+    const ub = unitOffsetOfByte(text, b);
+    if (ua == -1) {
+        return "";
+    }
+    if (ub == -1) {
+        return "";
+    }
+    if (ua > ub) {
+        return "";
+    }
+    return text.slice(ua, ub);
+}
+
+export function sourceVersion(src: string): string {
+    let h1: number = 5381;
+    let h2: number = 5381;
+    let pending: number = 0;
+    let i: number = 0;
+    const len: number = Number(src.length);
+    while (i < len) {
+        const c = src.charCodeAt(i);
+        let cp: number = c;
+        if (c >= 55296) {
+            if (c <= 56319) {
+                pending = c;
+                cp = -1;
+            }
+        }
+        if (c >= 56320) {
+            if (c <= 57343) {
+                cp = 65533;
+                if (pending != 0) {
+                    let hi: number = pending - 55296;
+                    let lo: number = c - 56320;
+                    let t: number = hi * 1024;
+                    cp = 65536 + t;
+                    cp += lo;
+                    pending = 0;
+                }
+            }
+        }
+        if (cp >= 0) {
+            let a: number = h1 * 131;
+            let b: number = h2 * 137;
+            a += cp;
+            b += cp;
+            h1 = a % 1000000007;
+            h2 = b % 998244353;
+        }
+        i += 1;
+    }
+    const total = byteLengthOf(src);
+    const head: string = "b" + String(total) + ":";
+    const tail: string = String(h1) + ":" + String(h2);
+    return head + tail;
+}
+
+export function bomBytesOf(src: string): number {
+    if (Number(src.length) == 0) {
+        return 0;
+    }
+    if (src.charCodeAt(0) == 65279) {
+        return 3;
+    }
+    return 0;
+}
+
+export function isEscapableCode(c: number): boolean {
+    if (c >= 32) {
+        if (c <= 47) {
+            return true;
+        }
+    }
+    if (c >= 58) {
+        if (c <= 64) {
+            return true;
+        }
+    }
+    if (c >= 91) {
+        if (c <= 96) {
+            return true;
+        }
+    }
+    if (c >= 123) {
+        if (c <= 126) {
+            return true;
+        }
+    }
+    return false;
+}
+
+export function findTickRun(line: string, from: number, count: number): number {
+    let i: number = from;
+    const n: number = Number(line.length);
+    while (i < n) {
+        if (line.charCodeAt(i) != 96) {
+            i += 1;
+            continue;
+        }
+        let run: number = 0;
+        while (startsWithAt(line, "`", i + run)) {
+            run += 1;
+        }
+        if (run == count) {
+            return i;
+        }
+        i += run;
+    }
+    return -1;
+}
+
+export function tickRunAt(line: string, i: number): number {
+    let run: number = 0;
+    while (startsWithAt(line, "`", i + run)) {
+        run += 1;
+    }
+    return run;
+}
+
+export function atByte(line: string, rowByte: number, unit: number): number {
+    const head = line.slice(0, unit);
+    const n = byteLengthOf(head);
+    return rowByte + n;
+}
+
+export function pushSeg(segs: SrcSegment[], kind: string, start: number, end: number, targetStart: number, targetEnd: number, target: string, blockIdx: number): void {
+    segs.push(new SrcSegment(kind, start, end, targetStart, targetEnd, target, blockIdx));
+}
+
+export function hrefPart(inner: string): string {
+    const sp = findStr(inner, " ");
+    let cut: number = sp;
+    const tb = findStrFrom(inner, "\t", 0);
+    if (cut == -1) {
+        cut = tb;
+    }
+    if (cut == -1) {
+        return inner;
+    }
+    return inner.slice(0, cut);
+}
+
+export function scanBracket(line: string, i: number, rowByte: number, blockIdx: number, segs: SrcSegment[]): number {
+    const n: number = Number(line.length);
+    let p: number = i;
+    let isImage: boolean = false;
+    if (line.charCodeAt(i) == 33) {
+        if (i + 1 >= n) {
+            return -1;
+        }
+        if (line.charCodeAt(i + 1) != 91) {
+            return -1;
+        }
+        isImage = true;
+        p = i + 1;
+    }
+    
+
+
+    if (startsWithAt(line, "[[[", p)) {
+        const closeT = findStrFrom(line, "]]]", p + 3);
+        if (closeT != -1) {
+            pushSeg(segs, "escape", atByte(line, rowByte, i), atByte(line, rowByte, closeT + 3), 0, 0, "", blockIdx);
+            return closeT + 3;
+        }
+        return -1;
+    }
+    
+
+
+
+    if (startsWithAt(line, "[[", p)) {
+        const close = findStrFrom(line, "]]", p + 2);
+        if (close != -1) {
+            const inner = line.slice(p + 2, close);
+            const t = inner.trim();
+            let ok: boolean = t != "";
+            if (ok) {
+                if (findStr(t, "|") != -1) {
+                    ok = false;
+                }
+            }
+            if (ok) {
+                if (hasChar(t, 10)) {
+                    ok = false;
+                }
+            }
+            if (ok) {
+                const lt = trimStartStr(inner);
+                let lead: number = Number(inner.length);
+                lead = lead - Number(lt.length);
+                const ts = atByte(line, rowByte, p + 2 + lead);
+                const te = ts + byteLengthOf(t);
+                pushSeg(segs, "wiki_link", atByte(line, rowByte, i), atByte(line, rowByte, close + 2), ts, te, t, blockIdx);
+                return close + 2;
+            }
+        }
+        return -1;
+    }
+    
+
+
+
+
+    let depth: number = 1;
+    let j: number = p + 1;
+    while (j < n) {
+        const cj = line.charCodeAt(j);
+        if (cj == 92) {
+            j += 2;
+            continue;
+        }
+        if (cj == 96) {
+            const run = tickRunAt(line, j);
+            const cl = findTickRun(line, j + run, run);
+            if (cl != -1) {
+                j = cl + run;
+                continue;
+            }
+        }
+        if (cj == 91) {
+            depth += 1;
+        }
+        if (cj == 93) {
+            depth -= 1;
+            if (depth == 0) {
+                break;
+            }
+        }
+        j += 1;
+    }
+    if (j >= n) {
+        return -1;
+    }
+    if (!startsWithAt(line, "(", j + 1)) {
+        return -1;
+    }
+    const k = findStrFrom(line, ")", j + 2);
+    if (k == -1) {
+        return -1;
+    }
+    const inner = line.slice(j + 2, k);
+    const ltIn = trimStartStr(inner);
+    let leadIn: number = Number(inner.length);
+    leadIn = leadIn - Number(ltIn.length);
+    const href = hrefPart(ltIn);
+    const ts = atByte(line, rowByte, j + 2 + leadIn);
+    const te = ts + byteLengthOf(href);
+    const kind = linkKindOf(isImage);
+    pushSeg(segs, kind, atByte(line, rowByte, i), atByte(line, rowByte, k + 1), ts, te, href, blockIdx);
+    return k + 1;
+}
+
+export function linkKindOf(isImage: boolean): string {
+    if (isImage) {
+        return "md_image";
+    }
+    return "md_link";
+}
+
+export function scanRowInline(line: string, rowByte: number, blockIdx: number, segs: SrcSegment[]): void {
+    let i: number = 0;
+    const n: number = Number(line.length);
+    while (i < n) {
+        const c = line.charCodeAt(i);
+        if (c == 92) {
+            if (i + 1 < n) {
+                const nc = line.charCodeAt(i + 1);
+                if (isEscapableCode(nc)) {
+                    pushSeg(segs, "escape", atByte(line, rowByte, i), atByte(line, rowByte, i + 2), 0, 0, "", blockIdx);
+                    i += 2;
+                    continue;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if (c == 96) {
+            const run = tickRunAt(line, i);
+            const cl = findTickRun(line, i + run, run);
+            if (cl != -1) {
+                pushSeg(segs, "code", atByte(line, rowByte, i), atByte(line, rowByte, cl + run), 0, 0, "", blockIdx);
+                i = cl + run;
+                continue;
+            }
+            i += run;
+            continue;
+        }
+        if (c == 91) {
+            const nxt = scanBracket(line, i, rowByte, blockIdx, segs);
+            if (nxt != -1) {
+                i = nxt;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        if (c == 33) {
+            if (i + 1 < n) {
+                if (line.charCodeAt(i + 1) == 91) {
+                    const nx = scanBracket(line, i, rowByte, blockIdx, segs);
+                    if (nx != -1) {
+                        i = nx;
+                        continue;
+                    }
+                }
+            }
+            i += 1;
+            continue;
+        }
+        i += 1;
+    }
+}
+
+export function rowTrimCR(line: string): string {
+    const n: number = Number(line.length);
+    if (n == 0) {
+        return line;
+    }
+    if (line.charCodeAt(n - 1) == 13) {
+        return line.slice(0, n - 1);
+    }
+    return line;
+}
+
+export function rowIsBlank(line: string): boolean {
+    const t = rowTrimCR(line);
+    if (t.trim() == "") {
+        return true;
+    }
+    return false;
+}
+
+export function rowIsIndented(line: string): boolean {
+    let w: number = 0;
+    let i: number = 0;
+    const n: number = Number(line.length);
+    while (i < n) {
+        const c = line.charCodeAt(i);
+        if (c == 32) {
+            w += 1;
+        } else {
+            if (c == 9) {
+                w += 4;
+            } else {
+                break;
+            }
+        }
+        if (w >= 4) {
+            return true;
+        }
+        i += 1;
+    }
+    return false;
+}
+
+export function rowKey(line: string): string {
+    let t = rowTrimCR(line);
+    const n: number = Number(t.length);
+    if (n == 0) {
+        return t;
+    }
+    if (t.charCodeAt(0) == 65279) {
+        t = t.slice(1, n);
+    }
+    return t;
+}
+
+export function isUnknownExtRow(line: string, blockKind: string): boolean {
+    if (blockKind != "paragraph") {
+        return false;
+    }
+    const t = rowKey(line).trim();
+    if (!startsWithAt(t, "$", 0)) {
+        return false;
+    }
+    if (Number(t.length) < 3) {
+        return false;
+    }
+    const c = t.charCodeAt(1);
+    if (c < 65) {
+        return false;
+    }
+    if (findStr(t, "(") == -1) {
+        return false;
+    }
+    return true;
+}
+
+export function lineStartBytes(lines: string[]): number[] {
+    let out: number[] = [];
+    let pos: number = 0;
+    let i: number = 0;
+    while (i < Number(lines.length)) {
+        out.push(pos);
+        const w = byteLengthOf(lines[i]);
+        pos += w;
+        pos += 1;
+        i += 1;
+    }
+    return out;
+}
+
+export function blockKindIsCode(kind: string): boolean {
+    if (kind == "code_block") {
+        return true;
+    }
+    if (kind == "mermaid") {
+        return true;
+    }
+    if (kind == "math_block") {
+        return true;
+    }
+    return false;
+}
+
+export function blockKindIsUnknown(kind: string): boolean {
+    if (kind == "query") {
+        return true;
+    }
+    if (kind == "embed") {
+        return true;
+    }
+    return false;
+}
+
+export function parseSourceMap(src: string, format: string): SrcDoc {
+    let errors: string[] = [];
+    let blocks: SrcBlock[] = [];
+    let segs: SrcSegment[] = [];
+    const bom: number = bomBytesOf(src);
+    const lines = src.split("\n");
+    const starts = lineStartBytes(lines);
+    const pd = preprocessMarkdown(src);
+    const mlines = pd.md.split("\n");
+    const rows = scanBlockRows(mlines);
+    const rowCount: number = Number(lines.length);
+    if (Number(pd.sourceRows.length) != Number(mlines.length)) {
+        errors.push("source_rows_mismatch");
+    }
+    
+
+
+    const kept = keptRows(pd, rowCount);
+    const total = byteLengthOf(src);
+    
+
+
+
+    let fmEnd: number = -1;
+    if (rowCount > 0) {
+        if (rowKey(lines[0]) == "---") {
+            let f: number = 1;
+            while (f < rowCount) {
+                if (rowKey(lines[f]) == "---") {
+                    fmEnd = f;
+                    break;
+                }
+                f += 1;
+            }
+        }
+    }
+    let fmLimit: number = -1;
+    if (fmEnd != -1) {
+        let end: number = total;
+        if (fmEnd + 1 < rowCount) {
+            end = starts[fmEnd + 1];
+        }
+        segs.push(new SrcSegment("unknown", 0, end, 0, 0, "", -1));
+        fmLimit = fmEnd + 1;
+    }
+    
+
+
+    const mapOk: boolean = Number(pd.sourceRows.length) == Number(mlines.length);
+    let passed: number = fmLimit + 1;
+    let bi: number = 0;
+    while (bi < Number(rows.length)) {
+        if (mapOk) {
+            const r = rows[bi];
+            const firstRow = pd.sourceRows[r.first];
+            let endRow = pd.sourceRows[r.end - 1];
+            while (endRow > firstRow) {
+                if (!rowIsBlank(lines[endRow])) {
+                    break;
+                }
+                endRow -= 1;
+            }
+            flushUnkept(segs, kept, starts, lines, passed, firstRow);
+            passed = endRow + 1;
+            const bStart = starts[firstRow];
+            let bEnd = starts[endRow];
+            bEnd += byteLengthOf(rowTrimCR(lines[endRow]));
+            const blockIdx: number = Number(blocks.length);
+            blocks.push(new SrcBlock(r.kind, bStart, bEnd));
+            if (blockKindIsCode(r.kind)) {
+                pushSeg(segs, "code", bStart, bEnd, 0, 0, "", blockIdx);
+            } else {
+                if (blockKindIsUnknown(r.kind)) {
+                    pushSeg(segs, "unknown", bStart, bEnd, 0, 0, "", blockIdx);
+                } else {
+                    let guarded: boolean = false;
+                    if (r.kind == "paragraph") {
+                        if (rowIsIndented(lines[firstRow])) {
+                            guarded = true;
+                        }
+                    }
+                    if (guarded) {
+                        pushSeg(segs, "code", bStart, bEnd, 0, 0, "", blockIdx);
+                    } else {
+                        let lr: number = firstRow;
+                        while (lr <= endRow) {
+                            if (isUnknownExtRow(lines[lr], r.kind)) {
+                                let ue = starts[lr];
+                                ue += byteLengthOf(rowTrimCR(lines[lr]));
+                                pushSeg(segs, "unknown", starts[lr], ue, 0, 0, "", blockIdx);
+                            } else {
+                                scanRowInline(lines[lr], starts[lr], blockIdx, segs);
+                            }
+                            lr += 1;
+                        }
+                    }
+                }
+            }
+        }
+        bi += 1;
+    }
+    flushUnkept(segs, kept, starts, lines, passed, rowCount);
+    
+
+    const version = sourceVersion(src);
+    let locatable: boolean = true;
+    if (Number(errors.length) > 0) {
+        locatable = false;
+    }
+    return new SrcDoc(format, version, total, bom, locatable, errors, blocks, segs);
+}
+
+export function flushUnkept(segs: SrcSegment[], kept: boolean[], starts: number[], lines: string[], from: number, limit: number): void {
+    let i: number = from;
+    if (i < 0) {
+        i = 0;
+    }
+    while (i < limit) {
+        if (!kept[i]) {
+            const s = starts[i];
+            let e = s;
+            e += byteLengthOf(rowTrimCR(lines[i]));
+            segs.push(new SrcSegment("unknown", s, e, 0, 0, "", -1));
+        }
+        i += 1;
+    }
+}
+
+export function keptRows(pd: PreDoc, rowCount: number): boolean[] {
+    let out: boolean[] = [];
+    let i: number = 0;
+    while (i < rowCount) {
+        out.push(false);
+        i += 1;
+    }
+    let k: number = 0;
+    while (k < Number(pd.sourceRows.length)) {
+        const sr = pd.sourceRows[k];
+        if (sr >= 0) {
+            if (sr < rowCount) {
+                out[sr] = true;
+            }
+        }
+        k += 1;
+    }
+    return out;
+}
+
+export function containsInt(xs: number[], v: number): boolean {
+    let i: number = 0;
+    while (i < Number(xs.length)) {
+        if (xs[i] == v) {
+            return true;
+        }
+        i += 1;
+    }
+    return false;
+}
+
+export function patchEarlier(patches: SrcPatch[], a: number, b: number): boolean {
+    if (patches[a].start != patches[b].start) {
+        return patches[a].start < patches[b].start;
+    }
+    if (patches[a].end != patches[b].end) {
+        return patches[a].end < patches[b].end;
+    }
+    return a < b;
+}
+
+export function sortPatches(patches: SrcPatch[]): number[] {
+    let order: number[] = [];
+    const n: number = Number(patches.length);
+    while (Number(order.length) < n) {
+        let best: number = -1;
+        let i: number = 0;
+        while (i < n) {
+            if (!containsInt(order, i)) {
+                if (best == -1) {
+                    best = i;
+                } else {
+                    if (patchEarlier(patches, i, best)) {
+                        best = i;
+                    }
+                }
+            }
+            i += 1;
+        }
+        order.push(best);
+    }
+    return order;
+}
+
+export function applySourcePatches(src: string, baseVersion: string, patches: SrcPatch[]): SrcApply {
+    let errors: string[] = [];
+    const version = sourceVersion(src);
+    const total = byteLengthOf(src);
+    const bom = bomBytesOf(src);
+    const order = sortPatches(patches);
+    let prevStart: number = -1;
+    let prevEnd: number = -1;
+    let hasPrev: boolean = false;
+    let oi: number = 0;
+    while (oi < Number(order.length)) {
+        const idx = order[oi];
+        const ps = patches[idx].start;
+        const pe = patches[idx].end;
+        let bad: string = "";
+        if (ps < 0) {
+            bad = "out_of_range";
+        }
+        if (ps > pe) {
+            bad = "out_of_range";
+        }
+        if (pe > total) {
+            bad = "out_of_range";
+        }
+        if (bad == "") {
+            if (bom > 0) {
+                if (ps < bom) {
+                    bad = "bom_range";
+                }
+            }
+        }
+        if (bad == "") {
+            if (!isByteBoundary(src, ps)) {
+                bad = "cut_codepoint";
+            }
+            if (!isByteBoundary(src, pe)) {
+                bad = "cut_codepoint";
+            }
+        }
+        if (bad == "") {
+            if (hasPrev) {
+                if (ps < prevEnd) {
+                    bad = "overlap";
+                }
+                if (ps == prevEnd) {
+                    if (prevStart == prevEnd) {
+                        if (ps == pe) {
+                            bad = "overlap";
+                        }
+                    }
+                }
+            }
+        }
+        if (bad != "") {
+            errors.push(bad + "@" + String(idx));
+        }
+        prevStart = ps;
+        prevEnd = pe;
+        hasPrev = true;
+        oi += 1;
+    }
+    if (baseVersion != version) {
+        errors.push("stale_version");
+    }
+    if (Number(errors.length) > 0) {
+        let reason: string = errors[0];
+        return new SrcApply(false, reason, errors, src, version, []);
+    }
+    
+
+    let out: string = "";
+    let applied: SrcApplied[] = [];
+    let cursor: number = 0;
+    let delta: number = 0;
+    let ai: number = 0;
+    while (ai < Number(order.length)) {
+        const idx2 = order[ai];
+        const s = patches[idx2].start;
+        const e = patches[idx2].end;
+        const txt = patches[idx2].text;
+        out += sliceBytes(src, cursor, s);
+        out += txt;
+        cursor = e;
+        const before = sliceBytes(src, s, e);
+        applied.push(new SrcApplied(s, e, before, txt));
+        const gained = byteLengthOf(txt);
+        let lost: number = e;
+        lost -= s;
+        let grown: number = gained;
+        grown -= lost;
+        delta += grown;
+        ai += 1;
+    }
+    out += sliceBytes(src, cursor, total);
+    const newVersion = sourceVersion(out);
+    return new SrcApply(true, "", errors, out, newVersion, applied);
+}
+
+export function invertPatches(applied: SrcApplied[]): SrcPatch[] {
+    let out: SrcPatch[] = [];
+    let delta: number = 0;
+    let i: number = 0;
+    while (i < Number(applied.length)) {
+        const a = applied[i];
+        const afterLen = byteLengthOf(a.after);
+        let ns: number = a.start + delta;
+        const ne: number = ns + afterLen;
+        out.push(new SrcPatch(ns, ne, a.before));
+        let d: number = afterLen;
+        let lost: number = a.end;
+        lost -= a.start;
+        d -= lost;
+        delta += d;
+        i += 1;
+    }
+    return out;
+}

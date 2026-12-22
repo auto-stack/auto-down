@@ -10,18 +10,28 @@ pub struct TableAttr {
 pub struct PreDoc {
     pub md: String,
     pub tableAttrs: Vec<TableAttr>,
+    pub sourceRows: Vec<i64>,
 }
 
 pub fn startsWithStr(s: &str, prefix: &str) -> bool {
     if (s.chars().count() as i64) < (prefix.chars().count() as i64) {
         return false;
     }
-    return s
-        .chars()
-        .take((prefix.chars().count() as i64) as usize)
-        .skip((0) as usize)
-        .collect::<String>()
-        == prefix;
+    return {
+        let __a2r_s = &(s);
+        let __a2r_a = (0) as usize;
+        let __a2r_b = (prefix.chars().count() as i64) as usize;
+        let __a2r_n = __a2r_s.chars().count();
+        assert!(
+            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+            "auto str slice out of range"
+        );
+        __a2r_s
+            .chars()
+            .skip(__a2r_a)
+            .take(__a2r_b - __a2r_a)
+            .collect::<String>()
+    } == prefix;
 }
 
 pub fn startsWithAt(s: &str, prefix: &str, at: i64) -> bool {
@@ -31,24 +41,42 @@ pub fn startsWithAt(s: &str, prefix: &str, at: i64) -> bool {
     if at + (prefix.chars().count() as i64) > (s.chars().count() as i64) {
         return false;
     }
-    return s
-        .chars()
-        .take((at + (prefix.chars().count() as i64)) as usize)
-        .skip((at) as usize)
-        .collect::<String>()
-        == prefix;
+    return {
+        let __a2r_s = &(s);
+        let __a2r_a = (at) as usize;
+        let __a2r_b = (at + (prefix.chars().count() as i64)) as usize;
+        let __a2r_n = __a2r_s.chars().count();
+        assert!(
+            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+            "auto str slice out of range"
+        );
+        __a2r_s
+            .chars()
+            .skip(__a2r_a)
+            .take(__a2r_b - __a2r_a)
+            .collect::<String>()
+    } == prefix;
 }
 
 pub fn endsWithStr(s: &str, suffix: &str) -> bool {
     if (s.chars().count() as i64) < (suffix.chars().count() as i64) {
         return false;
     }
-    return s
-        .chars()
-        .take((s.chars().count() as i64) as usize)
-        .skip(((s.chars().count() as i64) - (suffix.chars().count() as i64)) as usize)
-        .collect::<String>()
-        == suffix;
+    return {
+        let __a2r_s = &(s);
+        let __a2r_a = ((s.chars().count() as i64) - (suffix.chars().count() as i64)) as usize;
+        let __a2r_b = (s.chars().count() as i64) as usize;
+        let __a2r_n = __a2r_s.chars().count();
+        assert!(
+            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+            "auto str slice out of range"
+        );
+        __a2r_s
+            .chars()
+            .skip(__a2r_a)
+            .take(__a2r_b - __a2r_a)
+            .collect::<String>()
+    } == suffix;
 }
 
 pub fn trimStartStr(s: &str) -> String {
@@ -96,12 +124,22 @@ pub fn trimEndStr(s: &str) -> String {
     if end == (s.chars().count() as i64) {
         return s.to_string();
     }
-    return s
-        .chars()
-        .take((end) as usize)
-        .skip((0) as usize)
-        .collect::<String>()
-        .to_string();
+    return {
+        let __a2r_s = &(s);
+        let __a2r_a = (0) as usize;
+        let __a2r_b = (end) as usize;
+        let __a2r_n = __a2r_s.chars().count();
+        assert!(
+            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+            "auto str slice out of range"
+        );
+        __a2r_s
+            .chars()
+            .skip(__a2r_a)
+            .take(__a2r_b - __a2r_a)
+            .collect::<String>()
+    }
+    .to_string();
 }
 
 pub fn hasChar(s: &str, code: i64) -> bool {
@@ -126,11 +164,21 @@ pub fn findStr(s: &str, needle: &str) -> i64 {
     }
     let mut i: i64 = 0;
     while i + nLen <= sLen {
-        if s.chars()
-            .take((i + nLen) as usize)
-            .skip((i) as usize)
-            .collect::<String>()
-            == needle
+        if {
+            let __a2r_s = &(s);
+            let __a2r_a = (i) as usize;
+            let __a2r_b = (i + nLen) as usize;
+            let __a2r_n = __a2r_s.chars().count();
+            assert!(
+                __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+                "auto str slice out of range"
+            );
+            __a2r_s
+                .chars()
+                .skip(__a2r_a)
+                .take(__a2r_b - __a2r_a)
+                .collect::<String>()
+        } == needle
         {
             return i;
         }
@@ -153,11 +201,21 @@ pub fn findStrFrom(s: &str, needle: &str, from: i64) -> i64 {
         i = 0;
     }
     while i + nLen <= sLen {
-        if s.chars()
-            .take((i + nLen) as usize)
-            .skip((i) as usize)
-            .collect::<String>()
-            == needle
+        if {
+            let __a2r_s = &(s);
+            let __a2r_a = (i) as usize;
+            let __a2r_b = (i + nLen) as usize;
+            let __a2r_n = __a2r_s.chars().count();
+            assert!(
+                __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+                "auto str slice out of range"
+            );
+            __a2r_s
+                .chars()
+                .skip(__a2r_a)
+                .take(__a2r_b - __a2r_a)
+                .collect::<String>()
+        } == needle
         {
             return i;
         }
@@ -241,12 +299,22 @@ fn stripQuotes(s: &str) -> String {
             }
         }
     }
-    return t
-        .chars()
-        .take((end) as usize)
-        .skip((start) as usize)
-        .collect::<String>()
-        .to_string();
+    return {
+        let __a2r_s = &(t);
+        let __a2r_a = (start) as usize;
+        let __a2r_b = (end) as usize;
+        let __a2r_n = __a2r_s.chars().count();
+        assert!(
+            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+            "auto str slice out of range"
+        );
+        __a2r_s
+            .chars()
+            .skip(__a2r_a)
+            .take(__a2r_b - __a2r_a)
+            .collect::<String>()
+    }
+    .to_string();
 }
 
 fn parseValue(s: &str) -> Option<i64> {
@@ -402,11 +470,21 @@ fn parseIalLine(line: &str) -> Option<TableAttr> {
     if end < 9 {
         return None;
     }
-    let s = line
-        .chars()
-        .take((end) as usize)
-        .skip((0) as usize)
-        .collect::<String>();
+    let s = {
+        let __a2r_s = &(line);
+        let __a2r_a = (0) as usize;
+        let __a2r_b = (end) as usize;
+        let __a2r_n = __a2r_s.chars().count();
+        assert!(
+            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+            "auto str slice out of range"
+        );
+        __a2r_s
+            .chars()
+            .skip(__a2r_a)
+            .take(__a2r_b - __a2r_a)
+            .collect::<String>()
+    };
     if !(startsWithStr(s.as_str(), "{cols:[")) {
         return None;
     }
@@ -427,18 +505,39 @@ fn parseIalLine(line: &str) -> Option<TableAttr> {
         return None;
     }
     let cols = parseArray(
-        s.chars()
-            .take((c1) as usize)
-            .skip((7) as usize)
-            .collect::<String>()
-            .as_str(),
+        {
+            let __a2r_s = &(s);
+            let __a2r_a = (7) as usize;
+            let __a2r_b = (c1) as usize;
+            let __a2r_n = __a2r_s.chars().count();
+            assert!(
+                __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+                "auto str slice out of range"
+            );
+            __a2r_s
+                .chars()
+                .skip(__a2r_a)
+                .take(__a2r_b - __a2r_a)
+                .collect::<String>()
+        }
+        .as_str(),
     );
     let mut rows: Vec<Option<i64>> = vec![];
-    let rest = s
-        .chars()
-        .take((bodyEnd) as usize)
-        .skip((c1 + 1) as usize)
-        .collect::<String>();
+    let rest = {
+        let __a2r_s = &(s);
+        let __a2r_a = (c1 + 1) as usize;
+        let __a2r_b = (bodyEnd) as usize;
+        let __a2r_n = __a2r_s.chars().count();
+        assert!(
+            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+            "auto str slice out of range"
+        );
+        __a2r_s
+            .chars()
+            .skip(__a2r_a)
+            .take(__a2r_b - __a2r_a)
+            .collect::<String>()
+    };
     if rest != "" {
         if !(startsWithStr(rest.as_str(), ",")) {
             return None;
@@ -490,11 +589,22 @@ fn parseIalLine(line: &str) -> Option<TableAttr> {
             return None;
         }
         rows = parseArray(
-            r2.chars()
-                .take((c2) as usize)
-                .skip((0) as usize)
-                .collect::<String>()
-                .as_str(),
+            {
+                let __a2r_s = &(r2);
+                let __a2r_a = (0) as usize;
+                let __a2r_b = (c2) as usize;
+                let __a2r_n = __a2r_s.chars().count();
+                assert!(
+                    __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+                    "auto str slice out of range"
+                );
+                __a2r_s
+                    .chars()
+                    .skip(__a2r_a)
+                    .take(__a2r_b - __a2r_a)
+                    .collect::<String>()
+            }
+            .as_str(),
         );
     }
     return Some(TableAttr {
@@ -510,6 +620,7 @@ pub fn preprocessMarkdown(md: &str) -> PreDoc {
         .collect::<Vec<String>>();
     let mut attrs: Vec<TableAttr> = vec![];
     let mut out: Vec<String> = vec![];
+    let mut sourceRows: Vec<i64> = vec![];
     let mut i: i64 = 0;
     while i < (lines.len() as i64) {
         let mut matched: bool = false;
@@ -540,6 +651,7 @@ pub fn preprocessMarkdown(md: &str) -> PreDoc {
                                 let mut k: i64 = i;
                                 while k < j {
                                     out.push(lines[(k) as usize].clone());
+                                    sourceRows.push(k);
                                     k += 1;
                                 }
                                 i = j + 1;
@@ -552,12 +664,14 @@ pub fn preprocessMarkdown(md: &str) -> PreDoc {
         }
         if !(matched) {
             out.push(lines[(i) as usize].clone());
+            sourceRows.push(i);
             i += 1;
         }
     }
     return PreDoc {
         md: out.join("\n").to_string(),
         tableAttrs: attrs,
+        sourceRows: sourceRows,
     };
 }
 

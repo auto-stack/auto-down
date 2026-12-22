@@ -6,6 +6,9 @@
 //   auto/markdown_parser.at -> src/markdown-parser.ts
 //   auto/serializer.at      -> src/serializer.ts
 //   (barrel)                -> src/index.ts  (pure re-exports)
+//   auto/source_map.at      -> src/parser/source-map.ts  (PLAN-042) AND
+//                              rust/src/source_map.rs     (same source, both
+//                              targets regenerated together — never one end)
 //
 // Usage:  pnpm gen:parser    (from packages/engine)
 //         node auto/gen.mjs  (same thing)
@@ -187,6 +190,40 @@ const generateBookReading = () => {
   writeFileSync(join(pkgRoot, 'rust', 'src', 'book_reading.rs'), rust.replace(/[ \t]+$/gm, ''))
 }
 
+// PLAN-042: the source map and byte-range patch kernel. Same dual-emission
+// discipline as the parser modules — TypeScript through the documented
+// post-fixes (M1 `use` import hoist, C1 char_at -> charCodeAt), Rust through
+// the a2r emission copied into the crate. Both files are written from ONE
+// run of this script; patching a single target's artifact is forbidden.
+// `rustfmt` gives the crate's committed style (c3464d0); it is required so
+// the output does not depend on the machine.
+const generateSourceMap = () => {
+  const ts = charAtFix(hoistUseImports('source-map imports', transpile('source_map'), {
+    ial: './ial.js',
+    markdown_parser: './markdown-parser.js',
+  }))
+  writeFileSync(
+    join(pkgRoot, 'src', 'parser', 'source-map.ts'),
+    headerFor('AutoDown Core — source map and byte-range patch kernel (PLAN-042).', 'source_map.at') + ts,
+  )
+  const atPath = join(here, 'source_map.at')
+  execFileSync(autoExe, ['trans', '--path', atPath, 'rust'], { stdio: 'inherit' })
+  const rawPath = join(here, 'source_map.a2r.rs')
+  let rust = readFileSync(rawPath, 'utf8').replace(/[ \t]+$/gm, '')
+  rust = execFileSync('rustfmt', ['--edition', '2021', '--emit', 'stdout'], {
+    input: rust,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'inherit'],
+  })
+  writeFileSync(join(pkgRoot, 'rust', 'src', 'source_map.rs'), rust)
+  console.log('[gen] auto/source_map.at -> src/parser/source-map.ts + rust/src/source_map.rs (raw kept at auto/source_map.raw.ts)')
+}
+
+if (process.argv.includes('--source-map-only')) {
+  generateSourceMap()
+  process.exit(0)
+}
+
 if (process.argv.includes('--book-only')) {
   generateBookReading()
   process.exit(0)
@@ -249,6 +286,10 @@ writeFileSync(
 console.log('[gen] auto/serializer.at -> src/serializer.ts (raw kept at auto/serializer.raw.ts)')
 
 generateBookReading()
+
+// ------------------------------------------------------------- source map
+
+generateSourceMap()
 
 // ------------------------------------------------------------- barrel
 

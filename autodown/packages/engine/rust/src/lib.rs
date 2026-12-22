@@ -6,6 +6,10 @@
 //   markdown_parser <- auto/markdown_parser.at (weak-tree parser + strong
 //                     block-tree converter, plan 019 Phase 1)
 //   serializer   <- auto/serializer.at   (block tree -> .ad text)
+//   source_map   <- auto/parser/source_map.at (source map over the ORIGINAL
+//                  text + byte-range patch kernel; emitted together with its
+//                  TS twin by `node auto/parser/gen.mjs --source-map-only`
+//                  — PLAN-042; public offsets are UTF-8 bytes)
 //   palette_map  <- packages/engine/auto/render/palette_map.at
 //                  (block type -> panel spec, the panel vocabulary single
 //                  source for iced panel renderers — plan 019 / plan-450)
@@ -24,11 +28,12 @@
 //                  auto-lang VM renderer's hljs theme baking)
 
 pub mod artifact_hash;
+pub mod block_model;
 #[allow(non_snake_case, unused_mut, unused_parens)]
 pub mod book_reading;
-pub mod block_model;
 pub mod hljs_scope_map;
 pub mod ial;
 pub mod markdown_parser;
 pub mod palette_map;
 pub mod serializer;
+pub mod source_map;

@@ -141,5 +141,5 @@ P0–P3 为原型阶段标识。先用原型评估输出效果、书写简洁度
 
 084、085 和 086 已交付。086 接续文档语义、定位和同版本导出协议，验证范围见[出版规范](../specs/publishing.md) §26–§28。
 
-PLAN-090 承接长稿传输与 ACE 出版脚本执行预算：ACE 出版默认入口 `ace_entry.at` 经标准输入接收完整正文（`main.at` 保留无参数环境变量入口），AutoLang 项目脚本预算由受控宿主按次显式设置并受硬上限与非法值回退约束，详见[出版规范](../specs/publishing.md)“长稿输入与 ACE 资源限制”小节。
+PLAN-090 承接长稿传输与 ACE 出版脚本执行预算：ACE 出版默认入口 `ace_entry.at` 经标准输入接收完整正文（`main.at` 保留无参数环境变量入口），AutoLang 项目脚本预算由受控宿主按次显式设置并受硬上限与非法值回退约束，详见[出版规范](../specs/publishing.md)“长稿输入与 ACE 资源限制”小节。上游长稿传输与执行预算（[PLAN-090](../plans/archived/090-publishing-long-manuscripts.md)，已交付）已完成默认分支联验，AutoPub 011 原生视口验收仍待 011 实施。
 

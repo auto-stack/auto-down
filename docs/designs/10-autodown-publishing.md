@@ -480,7 +480,7 @@ v0.6 的完整发布目标需要覆盖相关专业文档能力与实时预览；
 | Typst 宿主、IR lowering、资源、缓存与导出 | auto-down 的后端适配 | 先固定版本、能力和来源映射，再扩展上下文 |
 | 真实书籍阅读与批注 | auto-reader 消费方 | 依赖内容/锚点合同；不以排版原型自动交付 reader |
 
-长稿传输与 ACE 项目脚本预算由 AutoDown 与 AutoLang 共同承担：AutoDown 持有自带 `ace_entry.at` 的标准输入合同、失败诊断、缓存身份与出版预算选择；AutoLang 在项目脚本运行器内按次校验并执行宿主有限预算（硬上限 1,000,000,000 步，非法值回退默认 50,000,000 下限），AutoMan 复用现有脚本命令。边界与失败语义见[出版规范](../specs/publishing.md)“长稿输入与 ACE 资源限制”小节。
+长稿传输与 ACE 项目脚本预算由 AutoDown 与 AutoLang 共同承担：AutoDown 持有自带 `ace_entry.at` 的标准输入合同、失败诊断、缓存身份与出版预算选择；AutoLang 在项目脚本运行器内按次校验并执行宿主有限预算（硬上限 1,000,000,000 步，非法值回退默认 50,000,000 下限），AutoMan 复用现有脚本命令。边界与失败语义见[出版规范](../specs/publishing.md)“长稿输入与 ACE 资源限制”小节。 上游修复已于 2026-12-23 在 AutoDown `master` 与 AutoLang `master` 默认分支交付并通过主检出回归（交付提交与实测见[PLAN-090 交付报告](../reports/090-publishing-long-manuscripts.md)）；AutoPub 011 原生视口与实机验收仍由 AutoPub 011 独立跟进。
 
 [PLAN-082–086 实施计划入口](../plans/README.md)记录当前分工。082 原型与 083 样式已归档，084–086 为新版优先的实施草案。084 先验真实模板，085 可基于已交样例并行开发，086 等 084 的文档语义稳定后在 CLI 验收。
 

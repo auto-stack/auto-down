@@ -31,6 +31,8 @@
 
 [088 长文档出版模板求值归因](088-publishing-long-document-template-profiling.md)（草案）承接 AutoPub G-03，复现短稿和长稿的求值差异，并定位模板与运行时各自开销。
 
+[090 长稿传输与 ACE 出版脚本执行预算](archived/090-publishing-long-manuscripts.md)（已交付 2026-12-23）承接 AutoPub 011 的 G-05 和 G-06：ACE 出版默认入口 `ace_entry.at` 经标准输入传完整正文，AutoLang 项目脚本预算由宿主按次有限设置；AutoPub 011 原生验收仍归 011。
+
 ## 编号与状态
 
 - 082–087 均已归档交付。

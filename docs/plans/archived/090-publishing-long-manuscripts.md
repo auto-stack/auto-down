@@ -195,6 +195,29 @@ V-04 交回 AutoPub 011 的最终交接数据位于 `D:/autostack/plan-artifacts
 
 - 删除前暂存区 `D:/autostack/plan-artifacts/plan-090` 实测统计：320 个文件、7054681 字节；关键报告内容已在本计划 §9 表格与上文中完整摘要，正式 Review 与交付报告已分别在 Git `docs/reviews/090-publishing-long-manuscripts.md` 与 `docs/reports/090-publishing-long-manuscripts.md` 中。清理明细与保留索引更新在随后的 `cleaned` 路径限定收据提交中记录。
 
+2026-12-23 · merge `stage: merge` · checkpoint `cleaned` · outcome: pass（PLAN-090 交付与清理完成）：
+
+- 默认分支落地与归档链：AutoDown `master` 代码/文档/Review 落地 `5217a42` → 归档与报告提交 `673be35` → 证据折叠提交 `a57a5d015414bf75cbf4fa2c1a2a1d633a5b5ac9`；AutoLang `master` `e8fbe95a9e78b7f9b661f975b921f305cfa050dc`（`--ff-only`，主检出 WIP 逐字未变，未改 AutoLang 任何计划文件/编号/`.next-id`）。本计划为 AutoDown 唯一跨仓计划，`status: archived`、`current_step: 4 / total_steps: 4`、T-01–T-04 共 4 个 `[x]`；Review 在 `docs/reviews/090-publishing-long-manuscripts.md`，交付报告在 `docs/reports/090-publishing-long-manuscripts.md`。AutoPub 011 原生验收范围已按上文交接清单交回 011，011 计划保持 `drafting` 原状。
+- 工作树清理前 5 个路径全部通过 `pwsh -NoProfile -File D:/autostack/wt-guard.ps1 <path>` 只读链接扫描（均 exit 0、输出 `clean`、0 个 reparse point；耗时分别为 1221, 2329, 1663, 871, 852 ms）。移除结果：
+  - `C:\Users\zhaop\.codex\worktrees\down-090\auto-down`：已移除（git worktree remove，840ms）；
+  - `C:\Users\zhaop\.codex\worktrees\down-090\auto-lang`：已移除（git worktree remove，24734ms）；
+  - `C:\Users\zhaop\.codex\worktrees\down-090\auto-man`：已移除（git worktree remove，10515ms）；
+  - `C:\Users\zhaop\.codex\worktrees\down-090\auto-web`：已移除（git worktree remove，548ms）；
+  - `D:\autostack\.wt\down-090-land\auto-down`：已移除（git worktree remove，632ms）；
+- 分支删除（4 个 `-d` 已确认是各自仓 `master` 祖先；原评审分支 `codex/down-090-long-manuscripts` 经 cherry-pick 移植等价验证——7 个代码/测试/模板 blob 与 master 完全一致、`preview-session.mjs` 与分支差异严格等于 089 差集、`ir.at` 函数体等价且 master 不含 089 行——安全 `-D` 删除）：
+  - `codex/down-090-master`（`D:\autostack\auto-down`，`branch -d` exit 0）
+  - `codex/down-090-long-manuscripts`（`D:\autostack\auto-down`，`branch -D` exit 0）
+  - `codex/down-090-ace-budget`（`D:\autostack\auto-lang`，`branch -d` exit 0）
+  - `codex/down-090-cli-baseline`（`D:\autostack\auto-man`，`branch -d` exit 0）
+  - `codex/down-090-web-baseline`（`D:\autostack\auto-web`，`branch -d` exit 0）
+- 空组目录清理（仅在目录为空时 `rmdir`，非空未动）：
+  - `C:\Users\zhaop\.codex\worktrees\down-090`：已删除空目录
+  - `D:\autostack\.wt\down-090-land`：已删除空目录
+- 统一暂存区 `D:/autostack/plan-artifacts/plan-090`：删除前复核无其他进程占用该目录 cwd/执行脚本，确认非符号链接/非 reparse 后整目录删除；实测删除前文件数 323、字节数 7070352，删除后路径已不存在（其他计划暂存目录未触碰）。
+- 保留策略索引已原子刷新并回读验证：`D:/autostack/.retention/policy.json` 中本计划 `plan-090` 条目更新为 `status: deleted-at-merge` 并记录文件/字节/归档哈希；`D:/autostack/plan-artifacts/.retention/policy.json` 中新增独立键 `down-090-long-manuscripts`（`status: deleted-at-merge`、`remaining_bytes: 0`），未覆盖同名的 AutoUI 历史 `plan-090` 键（回读比对原值完全一致）。
+- AutoLang 批量回归 due-check：上次收据提交 `2da71f3864`（`covered_commit=3d0aafb6`、`last_covered_plan_id=1400`）的 `covered_commit` 正是 PLAN-1401 W4 里程碑签收候选 `3d0aafb6`（该里程碑已被上次批量覆盖）；`2da71f3864..master` 窗口内 `docs/plans/archive/` 新增 11 个归档文件中无任何编号能被 10 整除（脚本核对结果 `[]`），本计划 AutoLang 交付无 AutoLang 计划编号、无新里程碑签收，故无新增到期批量，不触发 `cargo t all`；当前机器亦无其他批量回归进程在跑。
+- 路径限定提交纪律：merge 全程在主检出的提交均使用文件路径限定提交，主检出他人 WIP（`01-vision.md`、`06-roadmap.md`、`10-autodown-publishing.md`、`designs/README.md`、`.next-id`、`plans/README.md` 以及未跟踪 `089`/`__pycache__`）保持未提交且字节不变；索引无残留暂存项。
+
 ## 10. 待澄清事项
 
 T-01 确认旧入口、当前 AutoMan 及同组依赖可用性。T-03 用实测选定有限步数和墙钟策略。若必须放宽其他全局约束，先记录阻塞和原因，保持现有保护。

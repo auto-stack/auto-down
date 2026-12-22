@@ -155,3 +155,71 @@ strong-typed entry; its invariants are pinned by
 selection-mapping logic for TypeScript and Rust. Run `node auto/parser/gen.mjs --book-only` from the engine package with `AUTO_EXE` set to the Auto compiler
 to regenerate the book module independently. The book module consumes
 `scanBlockRows` and `plainInlineText` from the shared Markdown parser.
+
+## Source map and byte-range patches (PLAN-042)
+
+`source_map.at` is the coordinate layer shared by source editing, rich text,
+links and the outline. It does NOT replace the block tree: `parse_blocks`
+stays the normalized view, and a normalized render is never an expectation
+for the source. The source map reports where things are in the ORIGINAL text:
+
+- every offset is a UTF-8 byte offset of the whole file (0 = first byte),
+  every range half-open `[start, end)`; a BOM is counted but never editable;
+  CRLF widths count as written;
+- `parseSourceMap(src, format)` → blocks (the real parser's rows, mapped back
+  through `preprocessMarkdown`'s `sourceRows`, so removed table IAL rows are
+  found again) + segments `md_link` / `md_image` / `wiki_link` / `code` /
+  `escape` / `unknown` (YAML front matter, IAL rows, unknown `$ext(` rows,
+  fenced / mermaid / math / indented code) + a content `version`;
+- `applySourcePatches(src, baseVersion, patches)` validates every patch before
+  applying anything: a stale version, an out-of-range offset, an offset inside
+  a code point, the BOM region or an overlap rejects the WHOLE batch with a
+  reason list — text and revision unchanged;
+- `invertPatches(applied)` restores the original bytes exactly.
+
+Both targets are written by ONE run: `node auto/parser/gen.mjs --source-map-only`
+emits `src/parser/source-map.ts` (post-fixes M1 + C1) and `rust/src/source_map.rs`
+(a2r emission through `rustfmt`, the crate's committed style). Patching one
+target's artifact is forbidden; regenerate.
+
+### Index units — the conversion point
+
+Auto strings index UTF-16 code units through a2ts and Unicode scalars through
+a2r. The module therefore never exposes a unit offset: all public offsets are
+UTF-8 bytes. `unitOffsetOfByte(text, byteOffset)` returns the HOST index of a
+byte offset (UTF-16 unit on TS, scalar on Rust) — hosts convert there and
+nowhere else; on the Rust target `str::is_char_boundary` agrees with
+`isByteBoundary` at every offset (asserted by the corpus).
+
+### Walking a document (O(n), both targets)
+
+`char_at(i)`, `.slice(i, j)` and `.length` cost O(i) per use on the Rust
+target (`chars().nth(i)` / `chars().count()`), so a whole document is never
+walked by index. `charsOf(text)` is the portable one-pass walk: `split("")`
+gives UTF-16 units on TS (lead + trail pairs are folded back into one astral
+character) and whole characters plus two edge empty strings on Rust (dropped).
+
+### Known a2r/a2ts divergences (minimal cases under
+`plan-artifacts/plan-042/evidence/divergences/`, found by the PLAN-042
+cross-end parity; the legacy emitters that produce them are retired in
+auto-lang, so they are recorded for the ACE A2R lane's owner)
+
+1. `.trim()` and U+FEFF — `line.trim()` is `String.prototype.trim` on TS
+   (strips the BOM) and `str::trim` on Rust (keeps it). The parser's first
+   row of a BOM file therefore classifies differently on the two targets; the
+   source map sidesteps it by feeding the block-row parser the text WITHOUT a
+   leading BOM.
+2. a `for c in s` loop variable through `.to(str)` — TS emits `String(c)`,
+   Rust emits `format!("{:?}", c)`, i.e. the Debug form `'x'` with quotes and
+   escapes. It compiles and silently corrupts text; `charsOf` avoids it.
+3. Pre-existing drift fixed here: `rust/src/ial.rs` had not been regenerated
+   for the `sourceRows` field `ial.at` gained on 2026-12-02 (TS-only
+   regeneration). It is regenerated from the same source.
+
+### Toolchain note (2026-12-23)
+
+The legacy `a2ts` / `a2r` transpilers were removed from auto-lang master
+(PLAN-1315) and the current `auto` CLI refuses `trans … ts` off Windows. The
+emissions above were produced with the last toolchain that still carries them
+(`auto-lang-core` at a4b98e854, 2026-12-02) behind a two-command wrapper; the
+exact recipe is recorded in auto-jade `docs/plans/archived/042-*.md` §9.

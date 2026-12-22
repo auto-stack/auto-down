@@ -8,6 +8,11 @@ to `packages/engine/rust` at the deprecated-shim archival, 2026-09-04):
 - `src/block_model.rs` ← `../auto/parser/block_model.at` — block tree, selection, op
   set, `invertOp` undo inversion;
 - `src/serializer.rs` ← `../auto/parser/serializer.at` — block tree → `.ad` text;
+- `src/source_map.rs` ← `../auto/parser/source_map.at` (PLAN-042) — source map
+  over the ORIGINAL text (blocks + syntax segments as UTF-8 byte ranges, a
+  content version) and the all-or-nothing byte-range patch kernel. Emitted
+  together with its TS twin by `node auto/parser/gen.mjs --source-map-only`
+  (see `../auto/parser/README.md`);
 - `src/palette_map.rs` ← `../auto/render/palette_map.at`
   (plan 019 / auto-lang plan-450) — block type → panel spec, the panel
   vocabulary single source (see the engine's PANEL-ALIGNMENT.md); after the
@@ -57,6 +62,12 @@ directory, so run the trans commands from `packages/engine/auto/parser`
   serialized by the TS emission (golden `tests/golden/parity.ad`, checked in
   from the plan-016 session — its intended TS-side generator test was never
   committed) and by this crate; outputs must match byte for byte;
+- `tests/source_map_042.rs` — the engine's directed corpus
+  (`<repo>/tests/default-editor/042/corpus.txt`, derived from auto-jade's
+  independent byte-anchor expectations) on this crate: segments, byte-range
+  patch accept/reject batches, inverse restoration, and the byte/char
+  conversion checks. Shared with `src/bin/source-map-042` (`check`), the
+  prepared bridge the auto-jade cases drive (`serve`);
 - `tests/parse_parity.rs` — parse_blocks cross-target parity (plan 019
   Phase 1): the golden `tests/golden/parse-blocks.golden.txt` is regenerated
   by the TS side (packages/engine/src/parser/__tests__/rust-parse-parity-gen.test.ts,

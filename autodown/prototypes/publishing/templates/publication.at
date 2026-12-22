@@ -1,0 +1,42 @@
+// Shared parsing, validation and rendering for both publication entry points.
+use env: get
+use ir: parse_doc_with_sources, parse_options, json_publication, json_error
+use render: build_and_finalize
+
+pub fn publish_wire(wire str) {
+    let request = get("PLAN083_REQUEST")
+    let styles_wire = get("PLAN083_STYLES")
+    let parsed_options = parse_options(request)
+    if parsed_options.ok == 0 {
+        print(json_error(parsed_options.code, parsed_options.message))
+        return
+    }
+    var include_sources = 0
+    if get("PLAN085_SOURCE_ORIGINS") == "1" {
+        include_sources = 1
+    }
+    let parsed_doc = parse_doc_with_sources(wire, include_sources)
+    if parsed_doc.ok == 0 {
+        print(json_error(parsed_doc.code, parsed_doc.message))
+        return
+    }
+    let opts = parsed_options.options
+    // 模板参数适用性：不静默忽略显式参数。office_book 固定单栏正文，显式多栏必须报错。
+    if opts.template == "office_book" {
+        if opts.columns_explicit == 1 && opts.columns != 1 {
+            print(
+                json_error(
+                    "E_OPTION_UNSUPPORTED",
+                    "office_book fixes a single-column body; --columns " + opts.columns.to(str) + " is not supported"
+                )
+            )
+            return
+        }
+    }
+    let fin = build_and_finalize(opts.template, parsed_doc.doc, opts, styles_wire)
+    if fin.ok == 0 {
+        print(json_error(fin.code, fin.message))
+        return
+    }
+    print(json_publication(fin.result))
+}

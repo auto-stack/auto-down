@@ -72,28 +72,71 @@ async function evaluateLayout({ file, source, checker }, signal) {
   return { layout: envelope.layout, layoutChecker: fingerprint };
 }
 
-export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy', { signal, onRaw, sourceOrigins = false, layout } = {}) {
+export function publicationEntry(directory, engine) {
+  return path.join(directory, engine === 'ace' ? 'ace_entry.at' : 'main.at');
+}
+
+// Finite host-owned step budget for the bundled ACE stdin entry. The template
+// and manuscript cannot set it; AutoLang caps accepted budgets at 1,000,000,000
+// and falls back to its default floor for invalid values.
+export const PUBLICATION_ACE_MAX_STEPS = 800_000_000;
+export const PUBLICATION_ACE_MAX_SLOT_BYTES = 67_108_864; // 64 MiB finite cap; AutoLang hard cap is 256 MiB
+export const PUBLICATION_ACE_WALL_MS = 240_000;
+
+// Only the bundled ACE entry opts into the stdin contract. Custom entries
+// and the original no-argument entry retain the environment contract.
+export function publicationTransport(inputs, engine, { sourceOrigins = false, stdin = false } = {}) {
+  const ace = engine === 'ace';
+  const piped = ace && stdin;
+  const env = { ...process.env };
+  // Environment names on Windows are case-insensitive. Do not leave a
+  // previous invocation's body or opt-in budget in a child process.
+  for (const name of Object.keys(env)) {
+    if (/^(PLAN083_(WIRE|REQUEST|STYLES)|PLAN085_SOURCE_ORIGINS|AUTO_ACE_PROJECT_MAX_(STEPS|SLOT_BYTES))$/i.test(name)) {
+      delete env[name];
+    }
+  }
+  env.AUTO_ACE_CANDIDATE = ace ? '1' : '0';
+  if (ace) {
+    env.AUTO_ACE_SCRIPT_SYS = '1';
+    env.AUTO_ACE_WALL_MS = String(process.env.AUTODOWN_ACE_WALL_MS ?? PUBLICATION_ACE_WALL_MS);
+  }
+  if (piped) {
+    env.AUTO_ACE_PROJECT_MAX_STEPS = String(PUBLICATION_ACE_MAX_STEPS);
+    env.AUTO_ACE_PROJECT_MAX_SLOT_BYTES = String(PUBLICATION_ACE_MAX_SLOT_BYTES);
+  } else env.PLAN083_WIRE = inputs.wire;
+  env.PLAN083_REQUEST = inputs.request;
+  env.PLAN083_STYLES = inputs.stylesWire;
+  env.PLAN085_SOURCE_ORIGINS = sourceOrigins ? '1' : '0';
+  for (const name of ['PLAN083_WIRE', 'PLAN083_REQUEST', 'PLAN083_STYLES']) {
+    const value = env[name];
+    if (value !== undefined && (value.includes('\0') || value.length >= 32768)) {
+      throw Object.assign(new Error(name + ' cannot be passed intact via environment for this entry'),
+        { code: 'E_AUTO_INPUT', details: { name, length: value.length } });
+    }
+  }
+  if (piped && !inputs.wire) {
+    throw Object.assign(new Error('ACE stdin publication input is empty'),
+      { code: 'E_AUTO_INPUT', details: { name: 'stdin', length: 0 } });
+  }
+  return { env, input: piped ? inputs.wire : undefined };
+}
+
+export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy', { signal, onRaw, sourceOrigins = false, layout, stdin = false } = {}) {
   const bin = process.env.PLAN082_AUTO || 'auto';
+  signal?.throwIfAborted();
+  const { env, input } = publicationTransport(inputs, engine, { sourceOrigins, stdin });
   const started = performance.now();
+  let inputError;
   const result = await new Promise((resolve) => {
     const child = execFile(bin, [entry], {
       cwd, signal, windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
-      env: {
-        ...process.env,
-        AUTO_ACE_CANDIDATE: engine === 'ace' ? '1' : '0',
-        ...(engine === 'ace' && {
-          AUTO_ACE_SCRIPT_SYS: '1',
-          // The engine default wall budget is 2 s; the templates take ~1.5 s in a release build, so the budget must scale with the document.
-          AUTO_ACE_WALL_MS: process.env.AUTODOWN_ACE_WALL_MS ?? '30000',
-        }),
-        PLAN083_WIRE: inputs.wire,
-        PLAN083_REQUEST: inputs.request,
-        PLAN083_STYLES: inputs.stylesWire,
-        PLAN085_SOURCE_ORIGINS: sourceOrigins ? '1' : '0',
-      },
+      env,
     }, (error, stdout, stderr) => resolve({ error, stdout, stderr }));
-    // All script inputs travel via environment variables. The ACE lane reads to EOF.
-    child.stdin?.end();
+    // A failed or cancelled child can close its pipe before the write
+    // completes. Preserve the child's own diagnostic when it is available.
+    child.stdin?.on('error', error => { inputError = error; });
+    child.stdin?.end(input, 'utf8');
   });
   signal?.throwIfAborted();
   if (result.error) {
@@ -103,6 +146,8 @@ export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy',
       code: 'E_AUTO_RUN', details: { entry: path.relative(cwd, entry), exit: code },
     });
   }
+  if (inputError) throw Object.assign(new Error('Cannot send the complete publication input'),
+    { code: 'E_AUTO_INPUT', cause: inputError });
   const auto = { code: 0, command: `${bin} ${entry}`, stdout: result.stdout, ms: performance.now() - started };
   const raw = result.stdout.split('\n').map((line) => line.trim())
     .find((line) => line.startsWith('{') && line.endsWith('}'));
@@ -118,7 +163,7 @@ export async function evaluatePublication(entry, cwd, inputs, engine = 'legacy',
   }
   if (envelope.ok !== true) {
     throw Object.assign(new Error(envelope.error?.message ?? 'Auto reported a template error'), {
-      code: envelope.error?.code ?? 'E_TEMPLATE', details: { from: 'auto templates/main.at' },
+      code: envelope.error?.code ?? 'E_TEMPLATE', details: { from: path.relative(cwd, entry) },
     });
   }
   if (Object.hasOwn(envelope.publication ?? {}, 'layout')) {

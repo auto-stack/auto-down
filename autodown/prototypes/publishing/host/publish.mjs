@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseSource, REPO_ROOT } from './doc-parse.mjs';
-import { evaluatePublication, publicationInputs } from './evaluate-publication.mjs';
+import { evaluatePublication, publicationEntry, publicationInputs } from './evaluate-publication.mjs';
 import { emitTypst, backendCapabilityDiagnostics, buildStyleInspect } from './emit-typst.mjs';
 import { locateTypst, typstVersion, typstCompile, typstQuery, typstFonts, PINNED_TYPST_VERSION } from './typst.mjs';
 import { layoutNonconvergence, readDeferredEvidence, typstDiagnostics } from './layout-diagnostics.mjs';
@@ -29,7 +29,7 @@ function parseArgs(argv) {
     source: path.join(PROTO_ROOT, 'samples/research.ad'),
     template: 'academic',
     out: path.join(PROTO_ROOT, 'out', 'academic'),
-    autoEntry: path.join(PROTO_ROOT, 'templates/main.at'),
+    autoEntry: undefined,
     docWireVersion: 2,
     view: undefined,
     skipPdf: false,
@@ -92,6 +92,7 @@ function parseArgs(argv) {
       opts.autoEngine = value;
     }
   }
+  if (!opts.autoEntry) opts.autoEntry = publicationEntry(path.join(PROTO_ROOT, 'templates'), opts.autoEngine);
   return opts;
 }
 
@@ -163,7 +164,9 @@ async function main() {
   //   （Auto 入口不经 file 模块读写——本机 VM 缺陷规避，见 templates/main.at 头注）
   const publicationPath = path.join(opts.out, 'publication.json');
   const layout = opts.layout ? { file: opts.layout, source: readFileSync(opts.layout, 'utf8') } : undefined;
+  const bundledAceEntry = path.join(PROTO_ROOT, 'templates', 'ace_entry.at');
   const { auto, publication, layoutChecker } = await evaluatePublication(opts.autoEntry, PROTO_ROOT, inputs, opts.autoEngine, {
+    stdin: opts.autoEngine === 'ace' && opts.autoEntry === bundledAceEntry,
     layout,
     onRaw(rawText) {
       writeFileSync(publicationPath, rawText);

@@ -457,17 +457,80 @@ pub fn render_rule(name str, priority int, selector Selector) RenderRule {
     return RenderRule(name, priority, selector)
 }
 
-pub fn jrender_rules(rs []RenderRule) str {
-    var out = "["
-    var i = 0
-    for r in rs {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + "{\"name\":" + jstr(r.clone().name) + ",\"priority\":" + r.priority.to(str) + ",\"selector\":" + jsel(r.clone().selector) + "}"
-        i = i + 1
+pub fn cat_parts(parts []str) str {
+    if parts.len() == 0 {
+        return ""
     }
-    return out + "]"
+    var cur []str = []
+    for p in parts {
+        cur.push(p.clone())
+    }
+    while cur.len() > 1 {
+        var next []str = []
+        var pending = ""
+        var has_left = 0
+        for item in cur {
+            if has_left == 0 {
+                pending = item.clone()
+                has_left = 1
+            } else {
+                next.push(pending + item)
+                has_left = 0
+            }
+        }
+        if has_left == 1 {
+            next.push(pending.move)
+        }
+        cur = next
+    }
+    for r in cur {
+        return r.clone()
+    }
+    return ""
+}
+
+pub fn csv_parts(parts []str, sep str) str {
+    if parts.len() == 0 {
+        return ""
+    }
+    var cur []str = []
+    for p in parts {
+        cur.push(p.clone())
+    }
+    while cur.len() > 1 {
+        var next []str = []
+        var pending = ""
+        var has_left = 0
+        for item in cur {
+            if has_left == 0 {
+                pending = item.clone()
+                has_left = 1
+            } else {
+                next.push(pending + sep + item)
+                has_left = 0
+            }
+        }
+        if has_left == 1 {
+            next.push(pending.move)
+        }
+        cur = next
+    }
+    for r in cur {
+        return r.clone()
+    }
+    return ""
+}
+
+pub fn jarr(parts []str) str {
+    return "[" + csv_parts(parts, ",") + "]"
+}
+
+pub fn jrender_rules(rs []RenderRule) str {
+    var parts []str = []
+    for r in rs {
+        parts.push("{\"name\":" + jstr(r.clone().name) + ",\"priority\":" + r.priority.to(str) + ",\"selector\":" + jsel(r.clone().selector) + "}")
+    }
+    return jarr(parts)
 }
 
 // ---------------------------------------------------------------------------
@@ -1490,36 +1553,36 @@ pub fn char_width(cp int) int {
 
 pub fn esc_json(value str) str {
     let s = value.to(str)
-    var out = ""
+    var parts []str = []
     var i = 0
     let n = s.len()
     while i < n {
         let c = s.char_at(i).to_codepoint()
         let w = char_width(c)
         if c == 34 {
-            out = out + "\\\""
+            parts.push("\\\"")
             i = i + w
         } else if c == 92 {
-            out = out + "\\\\"
+            parts.push("\\\\")
             i = i + w
         } else if c == 10 {
-            out = out + "\\n"
+            parts.push("\\n")
             i = i + w
         } else if c == 13 {
-            out = out + "\\r"
+            parts.push("\\r")
             i = i + w
         } else if c == 9 {
-            out = out + "\\t"
+            parts.push("\\t")
             i = i + w
         } else if c < 32 {
-            out = out + "\\u00" + hex2(c)
+            parts.push("\\u00" + hex2(c))
             i = i + w
         } else {
-            out = out + s.sub(i, i + w)
+            parts.push(s.sub(i, i + w))
             i = i + w
         }
     }
-    return out
+    return cat_parts(parts)
 }
 
 pub fn jstr(s str) str {
@@ -1541,35 +1604,18 @@ pub fn jcolor(c Color) str {
 }
 
 pub fn jfont(names []str) str {
-    if names.len() == 0 {
-        return "null"
-    }
-    var out = "["
-    var i = 0
+    var parts []str = []
     for n in names {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + jstr(n.clone())
-        i = i + 1
+        parts.push(jstr(n.clone()))
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jobject(parts []str) str {
     if parts.len() == 0 {
         return "{}"
     }
-    var out = "{"
-    var i = 0
-    for p in parts {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + p
-        i = i + 1
-    }
-    return out + "}"
+    return "{" + csv_parts(parts, ",") + "}"
 }
 
 pub fn jtext(t TextStyle) str {
@@ -1698,29 +1744,19 @@ pub fn jrule(r StyleRule) str {
 }
 
 pub fn jrules(rules []StyleRule) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for r in rules {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + jrule(r.clone())
-        i = i + 1
+        parts.push(jrule(r.clone()))
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jchain(chain []PropSource) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for c in chain {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + "{\"prop\":" + jstr(c.clone().prop) + ",\"layer\":" + c.layer.to(str) + ",\"origin\":" + jstr(c.clone().origin) + ",\"rule\":" + jstr(c.clone().rule) + ",\"scope\":" + jstr(c.clone().scope) + ",\"order\":" + c.order.to(str) + "}"
-        i = i + 1
+        parts.push("{\"prop\":" + jstr(c.clone().prop) + ",\"layer\":" + c.layer.to(str) + ",\"origin\":" + jstr(c.clone().origin) + ",\"rule\":" + jstr(c.clone().rule) + ",\"scope\":" + jstr(c.clone().scope) + ",\"order\":" + c.order.to(str) + "}")
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jcomputed(c Computed) str {
@@ -1734,16 +1770,11 @@ pub fn jcomputed(c Computed) str {
 }
 
 pub fn jcomputed_all(cs []Computed) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for c in cs {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + jcomputed(c.clone())
-        i = i + 1
+        parts.push(jcomputed(c.clone()))
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jexplicit(x ExplicitStyle) str {
@@ -1756,27 +1787,17 @@ pub fn jexplicit(x ExplicitStyle) str {
 }
 
 pub fn jexplicit_all(xs []ExplicitStyle) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for x in xs {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + jexplicit(x.clone())
-        i = i + 1
+        parts.push(jexplicit(x.clone()))
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jmatch(log []MatchLog) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for m in log {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + "{\"rule\":" + jstr(m.clone().rule) + ",\"origin\":" + jstr(m.clone().origin) + ",\"node\":" + jstr(m.clone().node) + ",\"matched\":" + m.matched.to(str) + "}"
-        i = i + 1
+        parts.push("{\"rule\":" + jstr(m.clone().rule) + ",\"origin\":" + jstr(m.clone().origin) + ",\"node\":" + jstr(m.clone().node) + ",\"matched\":" + m.matched.to(str) + "}")
     }
-    return out + "]"
+    return jarr(parts)
 }

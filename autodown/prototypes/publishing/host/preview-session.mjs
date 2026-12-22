@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 
 import { parseSourceText } from './doc-parse.mjs';
 import { emitTypst, buildStyleInspect } from './emit-typst.mjs';
-import { evaluatePublication, layoutCheckerFingerprint, publicationInputs } from './evaluate-publication.mjs';
+import { evaluatePublication, layoutCheckerFingerprint, publicationEntry, publicationInputs } from './evaluate-publication.mjs';
 import { layoutNonconvergence, readDeferredEvidence, typstDiagnostics } from './layout-diagnostics.mjs';
 
 const templates = fileURLToPath(new URL('../templates/', import.meta.url));
@@ -515,7 +515,9 @@ export class PreviewSession {
         throw errorWith('E_AUTO_PREPARE', 'Cannot start Auto: ' + error.message);
       }
     });
-    const autoKey = keyOf([templateHash, inputs, this.autoEngine, tool.value, ...(layoutIdentity ? [layoutIdentity] : [])]);
+    const entry = publicationEntry(path.join(this.root, 'templates'), this.autoEngine);
+    const useStdin = this.autoEngine === 'ace';
+    const autoKey = keyOf([path.basename(entry), templateHash, inputs, this.autoEngine, tool.value, ...(layoutIdentity ? [layoutIdentity] : [])]);
     timings.inputs = { ms: elapsed(start) };
     start = performance.now();
     signal.throwIfAborted();
@@ -524,8 +526,8 @@ export class PreviewSession {
       await rm(directory, { recursive: true, force: true });
       await mkdir(directory, { recursive: true });
       await Promise.all(Object.entries(files).map(([name, body]) => writeFile(path.join(directory, name), body)));
-      return evaluatePublication(path.join(directory, 'main.at'), directory, inputs, this.autoEngine, {
-        signal, sourceOrigins: true, ...(layoutInput && { layout: { ...layoutInput, checker: layoutIdentity.checker } }),
+      return evaluatePublication(entry, directory, inputs, this.autoEngine, {
+        signal, stdin: useStdin, sourceOrigins: true, ...(layoutInput && { layout: { ...layoutInput, checker: layoutIdentity.checker } }),
       });
     });
     timings.auto = { ms: elapsed(start), hit: evaluated.hit };

@@ -1,0 +1,6 @@
+// ACE reads one UTF-8 argument from stdin. Keep its bytes and line endings intact.
+use publication: publish_wire
+
+pub fn main(wire str) {
+    publish_wire(wire)
+}

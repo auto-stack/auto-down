@@ -21,7 +21,7 @@
 // 语言边界与 VM 缺陷规避见 style.at 头注（整数 milli、无 bool.to(str)、
 // 校验类函数不跨 file 导入使用）。
 
-use style: jstr, char_width
+use style: jstr, char_width, jarr, cat_parts, csv_parts
 use style: StyleRule, ExplicitStyle, MatchLog, Computed, RenderRule
 use style: jrules, jexplicit_all, jmatch, jcomputed_all, jrender_rules
 
@@ -392,7 +392,7 @@ pub fn is_digits(value str) bool {
 // 注：VM 的 split() 产物是 DStr，先 .to(str) 归一，否则 sub() 可能返回 None（2026-11-14 实测）。
 pub fn unescape(value str) str {
     let s = value.to(str)
-    var out = ""
+    var parts []str = []
     var i = 0
     let n = s.len()
     while i < n {
@@ -401,28 +401,28 @@ pub fn unescape(value str) str {
             if i + 1 < n {
                 let d = s.char_at(i + 1).to_codepoint()
                 if d == 110 {
-                    out = out + "\n"
+                    parts.push("\n")
                 } else if d == 116 {
-                    out = out + "\t"
+                    parts.push("\t")
                 } else if d == 114 {
-                    out = out + "\r"
+                    parts.push("\r")
                 } else if d == 92 {
-                    out = out + "\\"
+                    parts.push("\\")
                 } else {
-                    out = out + s.sub(i + 1, i + 1 + char_width(d))
+                    parts.push(s.sub(i + 1, i + 1 + char_width(d)))
                 }
                 i = i + 1 + char_width(d)
             } else {
-                out = out + "\\"
+                parts.push("\\")
                 i = i + 1
             }
         } else {
             let w = char_width(c)
-            out = out + s.sub(i, i + w)
+            parts.push(s.sub(i, i + w))
             i = i + w
         }
     }
-    return out
+    return cat_parts(parts)
 }
 
 pub fn unescaped_fields(line str) []str {
@@ -1094,19 +1094,19 @@ pub fn outline_of(blocks []PubBlock, depth int) []OutlineEntry {
 
 // 段落纯文本（诊断/回显用；结构化段保留 display/target 拼接）
 pub fn segs_plain(segs []InlineSeg) str {
-    var out = ""
+    var parts []str = []
     for s in segs {
         if s.kind == "text" {
-            out = out + s.text
+            parts.push(s.text.clone())
         } else if s.kind == "ref" || s.kind == "cite" {
-            out = out + s.display
+            parts.push(s.display.clone())
         } else if s.kind == "footnote" {
-            out = out + "[^" + s.label + "]"
+            parts.push("[^" + s.label + "]")
         } else if s.kind == "math" {
-            out = out + "$" + s.source + "$"
+            parts.push("$" + s.source + "$")
         }
     }
-    return out
+    return cat_parts(parts)
 }
 
 // ---------------------------------------------------------------------------
@@ -1114,29 +1114,19 @@ pub fn segs_plain(segs []InlineSeg) str {
 // ---------------------------------------------------------------------------
 
 pub fn jstrs(xs []str) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for x in xs {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + jstr(x.clone())
-        i = i + 1
+        parts.push(jstr(x.clone()))
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jrows(rows List<List<str>>) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for row in rows {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + jstrs(row)
-        i = i + 1
+        parts.push(jstrs(row))
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jbool(v int) str {
@@ -1147,171 +1137,148 @@ pub fn jbool(v int) str {
 }
 
 pub fn jseg(s InlineSeg) str {
-    var out = "{\"kind\":" + jstr(s.kind)
+    var parts []str = []
+    parts.push("{\"kind\":" + jstr(s.kind))
     if s.kind == "text" {
-        out = out + ",\"text\":" + jstr(s.text)
+        parts.push(",\"text\":" + jstr(s.text))
     } else if s.kind == "ref" {
-        out = out + ",\"target\":" + jstr(s.target) + ",\"display\":" + jstr(s.display)
+        parts.push(",\"target\":" + jstr(s.target) + ",\"display\":" + jstr(s.display))
     } else if s.kind == "cite" {
-        out = out + ",\"key\":" + jstr(s.key) + ",\"display\":" + jstr(s.display)
+        parts.push(",\"key\":" + jstr(s.key) + ",\"display\":" + jstr(s.display))
     } else if s.kind == "footnote" {
-        out = out + ",\"label\":" + jstr(s.label)
+        parts.push(",\"label\":" + jstr(s.label))
     } else if s.kind == "math" {
-        out = out + ",\"dialect\":" + jstr(s.dialect) + ",\"source\":" + jstr(s.source)
+        parts.push(",\"dialect\":" + jstr(s.dialect) + ",\"source\":" + jstr(s.source))
     }
-    return out + "}"
+    parts.push("}")
+    return cat_parts(parts)
 }
 
 pub fn jsegs(segs []InlineSeg) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for s in segs {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + jseg(s.clone())
-        i = i + 1
+        parts.push(jseg(s.clone()))
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jblock(b PubBlock) str {
-    var s = "{\"id\":" + jstr(b.id) + ",\"kind\":" + jstr(b.kind) + ",\"origin\":" + jstr(b.origin) + ",\"occ\":" + jstr(b.occ)
+    var parts []str = []
+    parts.push("{\"id\":" + jstr(b.id) + ",\"kind\":" + jstr(b.kind) + ",\"origin\":" + jstr(b.origin) + ",\"occ\":" + jstr(b.occ))
     if b.source_index >= 0 {
-        s = s + ",\"source_index\":" + b.source_index.to(str)
+        parts.push(",\"source_index\":" + b.source_index.to(str))
     }
     if b.kind == "heading" {
-        s = s + ",\"level\":" + b.level.to(str) + ",\"text\":" + jstr(b.text)
+        parts.push(",\"level\":" + b.level.to(str) + ",\"text\":" + jstr(b.text))
     } else if b.kind == "paragraph" {
-        s = s + ",\"segments\":" + jsegs(b.segments)
+        parts.push(",\"segments\":" + jsegs(b.segments))
     } else if b.kind == "list" {
-        s = s + ",\"ordered\":" + jbool(b.ordered) + ",\"items\":" + jstrs(b.items)
+        parts.push(",\"ordered\":" + jbool(b.ordered) + ",\"items\":" + jstrs(b.items))
     } else if b.kind == "table" {
-        s = s + ",\"cols\":" + b.cols.to(str) + ",\"rows\":" + jrows(b.rows)
+        parts.push(",\"cols\":" + b.cols.to(str) + ",\"rows\":" + jrows(b.rows))
     } else if b.kind == "callout" {
-        s = s + ",\"callout_type\":" + jstr(b.callout_type) + ",\"title\":" + jstr(b.title) + ",\"body\":" + jstrs(b.body)
+        parts.push(",\"callout_type\":" + jstr(b.callout_type) + ",\"title\":" + jstr(b.title) + ",\"body\":" + jstrs(b.body))
     } else if b.kind == "figure" {
-        s = s + ",\"src\":" + jstr(b.src) + ",\"caption\":" + jstr(b.caption)
+        parts.push(",\"src\":" + jstr(b.src) + ",\"caption\":" + jstr(b.caption))
     } else if b.kind == "equation" {
-        s = s + ",\"dialect\":" + jstr(b.dialect) + ",\"source\":" + jstr(b.source)
+        parts.push(",\"dialect\":" + jstr(b.dialect) + ",\"source\":" + jstr(b.source))
     } else if b.kind == "footnote_def" {
-        s = s + ",\"label\":" + jstr(b.label) + ",\"text\":" + jstr(b.text)
+        parts.push(",\"label\":" + jstr(b.label) + ",\"text\":" + jstr(b.text))
     } else if b.kind == "bib_entry" {
-        s = s + ",\"key\":" + jstr(b.key) + ",\"text\":" + jstr(b.text)
+        parts.push(",\"key\":" + jstr(b.key) + ",\"text\":" + jstr(b.text))
     }
-    return s + "}"
+    parts.push("}")
+    return cat_parts(parts)
 }
 
 pub fn jblocks(blocks []PubBlock) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for b in blocks {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + jblock(b.clone())
-        i = i + 1
+        parts.push(jblock(b.clone()))
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jpres_entry(e PresEntry) str {
-    var s = "{\"occurrence_id\":" + jstr(e.occurrence_id)
-    s = s + ",\"role\":" + jstr(e.role)
-    s = s + ",\"rule\":" + jstr(e.rule)
-    s = s + ",\"guard\":" + e.guard.to(str)
-    s = s + ",\"blocks\":" + jblocks(e.blocks)
-    return s + "}"
+    var parts []str = []
+    parts.push("{\"occurrence_id\":" + jstr(e.occurrence_id))
+    parts.push(",\"role\":" + jstr(e.role))
+    parts.push(",\"rule\":" + jstr(e.rule))
+    parts.push(",\"guard\":" + e.guard.to(str))
+    parts.push(",\"blocks\":" + jblocks(e.blocks))
+    parts.push("}")
+    return cat_parts(parts)
 }
 
 pub fn jpresentation(entries []PresEntry) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for e in entries {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + jpres_entry(e.clone())
-        i = i + 1
+        parts.push(jpres_entry(e.clone()))
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jdiags(diags []RenderDiag) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for d in diags {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + "{\"code\":" + jstr(d.code.clone()) + ",\"rule\":" + jstr(d.rule.clone()) + ",\"node\":" + jstr(d.node.clone()) + ",\"detail\":" + jstr(d.detail.clone()) + "}"
-        i = i + 1
+        parts.push("{\"code\":" + jstr(d.code.clone()) + ",\"rule\":" + jstr(d.rule.clone()) + ",\"node\":" + jstr(d.node.clone()) + ",\"detail\":" + jstr(d.detail.clone()) + "}")
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn jrefs(refs []RefRecord) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for r in refs {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + "{\"from\":" + jstr(r.from_occ.clone()) + ",\"seg\":" + r.seg_index.to(str) + ",\"kind\":" + jstr(r.kind.clone()) + ",\"target\":" + jstr(r.target.clone()) + ",\"target_occ\":" + jstr(r.target_occ.clone()) + ",\"display\":" + jstr(r.display.clone()) + "}"
-        i = i + 1
+        parts.push("{\"from\":" + jstr(r.from_occ.clone()) + ",\"seg\":" + r.seg_index.to(str) + ",\"kind\":" + jstr(r.kind.clone()) + ",\"target\":" + jstr(r.target.clone()) + ",\"target_occ\":" + jstr(r.target_occ.clone()) + ",\"display\":" + jstr(r.display.clone()) + "}")
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn joutline(entries []OutlineEntry) str {
-    var out = "["
-    var i = 0
+    var parts []str = []
     for e in entries {
-        if i > 0 {
-            out = out + ","
-        }
-        out = out + "{\"id\":" + jstr(e.id.clone()) + ",\"level\":" + e.level.to(str) + ",\"title\":" + jstr(e.title.clone()) + "}"
-        i = i + 1
+        parts.push("{\"id\":" + jstr(e.id.clone()) + ",\"level\":" + e.level.to(str) + ",\"title\":" + jstr(e.title.clone()) + "}")
     }
-    return out + "]"
+    return jarr(parts)
 }
 
 pub fn json_publication(p Publication) str {
-    var s = "{\"ok\":true,\"publication\":{"
-    s = s + "\"schema_version\":\"publication-ir-v2\""
-    s = s + ",\"template\":" + jstr(p.template)
-    s = s + ",\"view\":" + jstr(p.view_name)
-    s = s + ",\"document\":{\"title\":" + jstr(p.meta.title)
-    s = s + ",\"authors\":" + jstrs(p.meta.authors)
-    s = s + ",\"abstract\":" + jstr(p.meta.abstract)
-    s = s + ",\"lang\":" + jstr(p.meta.lang)
-    s = s + ",\"source\":" + jstr(p.meta.source) + "}"
-    s = s + ",\"page\":{\"paper\":" + jstr(p.page.paper)
-    s = s + ",\"margin\":{\"top\":" + jstr(p.page.margin_top)
-    s = s + ",\"bottom\":" + jstr(p.page.margin_bottom)
-    s = s + ",\"left\":" + jstr(p.page.margin_left)
-    s = s + ",\"right\":" + jstr(p.page.margin_right) + "}"
-    s = s + ",\"columns\":" + p.page.columns.to(str)
-    s = s + ",\"font_size\":" + jstr(p.page.font_size)
-    s = s + ",\"font_family\":" + jstrs(p.page.font_family)
-    s = s + ",\"header_text\":" + jstr(p.page.header_text)
-    s = s + ",\"page_numbers\":" + jbool(p.page.page_numbers)
-    s = s + ",\"h1_span_columns\":" + jbool(p.page.h1_span_columns) + "}"
-    s = s + ",\"styles\":{\"rules\":" + jrules(p.rules)
-    s = s + ",\"explicit\":" + jexplicit_all(p.explicit)
-    s = s + ",\"match_log\":" + jmatch(p.match_log)
-    s = s + ",\"render_rules\":" + jrender_rules(p.render_rules) + "}"
-    s = s + ",\"computed\":" + jcomputed_all(p.computed)
-    s = s + ",\"outline\":{\"depth\":" + p.outline_depth.to(str)
-    s = s + ",\"title\":" + jstr(p.outline_title)
-    s = s + ",\"entries\":" + joutline(p.outline) + "}"
-    s = s + ",\"bib_title\":" + jstr(p.bib_title)
-    s = s + ",\"content\":" + jblocks(p.content)
-    s = s + ",\"presentation\":" + jpresentation(p.presentation)
-    s = s + ",\"render_diags\":" + jdiags(p.render_diags)
-    s = s + ",\"references\":" + jrefs(p.references)
-    s = s + "}}"
-    return s
+    var parts []str = []
+    parts.push("{\"ok\":true,\"publication\":{")
+    parts.push("\"schema_version\":\"publication-ir-v2\"")
+    parts.push(",\"template\":" + jstr(p.template))
+    parts.push(",\"view\":" + jstr(p.view_name))
+    parts.push(",\"document\":{\"title\":" + jstr(p.meta.title))
+    parts.push(",\"authors\":" + jstrs(p.meta.authors))
+    parts.push(",\"abstract\":" + jstr(p.meta.abstract))
+    parts.push(",\"lang\":" + jstr(p.meta.lang))
+    parts.push(",\"source\":" + jstr(p.meta.source) + "}")
+    parts.push(",\"page\":{\"paper\":" + jstr(p.page.paper))
+    parts.push(",\"margin\":{\"top\":" + jstr(p.page.margin_top))
+    parts.push(",\"bottom\":" + jstr(p.page.margin_bottom))
+    parts.push(",\"left\":" + jstr(p.page.margin_left))
+    parts.push(",\"right\":" + jstr(p.page.margin_right) + "}")
+    parts.push(",\"columns\":" + p.page.columns.to(str))
+    parts.push(",\"font_size\":" + jstr(p.page.font_size))
+    parts.push(",\"font_family\":" + jstrs(p.page.font_family))
+    parts.push(",\"header_text\":" + jstr(p.page.header_text))
+    parts.push(",\"page_numbers\":" + jbool(p.page.page_numbers))
+    parts.push(",\"h1_span_columns\":" + jbool(p.page.h1_span_columns) + "}")
+    parts.push(",\"styles\":{\"rules\":" + jrules(p.rules))
+    parts.push(",\"explicit\":" + jexplicit_all(p.explicit))
+    parts.push(",\"match_log\":" + jmatch(p.match_log))
+    parts.push(",\"render_rules\":" + jrender_rules(p.render_rules) + "}")
+    parts.push(",\"computed\":" + jcomputed_all(p.computed))
+    parts.push(",\"outline\":{\"depth\":" + p.outline_depth.to(str))
+    parts.push(",\"title\":" + jstr(p.outline_title))
+    parts.push(",\"entries\":" + joutline(p.outline) + "}")
+    parts.push(",\"bib_title\":" + jstr(p.bib_title))
+    parts.push(",\"content\":" + jblocks(p.content))
+    parts.push(",\"presentation\":" + jpresentation(p.presentation))
+    parts.push(",\"render_diags\":" + jdiags(p.render_diags))
+    parts.push(",\"references\":" + jrefs(p.references))
+    parts.push("}}")
+    return cat_parts(parts)
 }
 
 pub fn json_error(code str, message str) str {

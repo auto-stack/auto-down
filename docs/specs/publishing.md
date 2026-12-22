@@ -504,3 +504,14 @@ ACE 语言拒绝为 `E_LAYOUT_CHECK`；能力拒绝为 `E_LAYOUT_CALLBACK_UNSUPP
 
 本切片不是普通 Auto 或 Typst 的完整表达力对齐，也不包含任意 Typst 包、动态查询节点、
 回调宿主桥接、原生预览 UI 接入或自研排版后端。依赖扩展须另立合同。
+
+## 长稿输入与 ACE 资源限制（PLAN-090）
+
+在 Windows x64 上，`engine: 'ace'` 的出版模板求值使用受检标准输入通道传递正文，不再把 doc-wire 放入 `PLAN083_WIRE` 环境变量。旧入口与自定义入口保留无参数/环境变量合同：
+
+- 入口选择：`publicationEntry(dir, engine)` 对 `ace` 返回 `ace_entry.at`，对 `legacy` 返回 `main.at`。`ace_entry.at` 声明 `pub fn main(wire str)`，经 `use publication: publish_wire` 进入与 `main.at` 相同的 `publish_wire` 解析、参数校验和渲染实现（`templates/publication.at`）。预览会话与 `publish.mjs` 只在 ACE 引擎且使用自带 `ace_entry.at` 时传入 `stdin: true`；自定义 `--auto-entry` 与 `legacy` 继续使用 `PLAN083_WIRE`。预览模板身份 `templateHash` 覆盖目录内全部 `.at` 模块，求值缓存键另含入口文件名，避免跨入口串用缓存。
+- 标准输入合同：AutoMan 检测到入口恰有一个 `str` 参数时预读管道 stdin，经 `AceRequest.input` 交给项目脚本运行器的文本入口 ABI（`ac.runtime.text.v1`）。宿主 `evaluatePublication` 用 `child.stdin.end(wire, 'utf8')` 发送完整 UTF-8 正文并关闭写端，不受 Win32 环境变量 32,768 个 UTF-16 单位缓冲上限约束。
+- 失败语义：通过环境变量传参时，`PLAN083_WIRE`、`PLAN083_REQUEST`、`PLAN083_STYLES` 中任一变量含 NUL 或长度达到 32,768 个 UTF-16 单位会在启动子进程前抛出 `E_AUTO_INPUT`；标准输入模式下空正文同样以 `E_AUTO_INPUT` 拒绝。子进程提前退出或非零退出返回 `E_AUTO_RUN`（保留退出码与 stderr 尾部）；写管道错误挂有监听，不会使宿主进程崩溃，也不掩盖子进程非零诊断，子进程退出但写管道失败时返回 `E_AUTO_INPUT`。取消（`AbortSignal`）在启动前拒绝或终止运行中的子进程并抛出 `AbortError`。以上失败路径均不提交成功 publication；模板返回 `ok: false` 信封时沿用其错误码。
+- 执行预算：AutoLang `project_script` 默认步数下限保持 50,000,000，默认槽内存预算保持 `MAX_AV_SLOT_BYTES`（8 MiB），`ExecLimits::default()` 不变。宿主只对自带 `ace_entry.at` 的出版子进程环境设置 `AUTO_ACE_PROJECT_MAX_STEPS=800000000`、`AUTO_ACE_PROJECT_MAX_SLOT_BYTES=67108864`（64 MiB）与有限墙钟（`PUBLICATION_ACE_WALL_MS` 默认 240,000 ms，可由宿主环境 `AUTODOWN_ACE_WALL_MS` 调整）；不修改宿主进程自身 `process.env`，非标准输入子进程不会继承这些预算。AutoLang 仅接受纯十进制 ASCII 正整数：步数范围 `1..=1,000,000,000`、槽字节范围 `1..=268435456`（256 MiB）内覆盖本次局部 `ExecLimits`；未设置、空串、零、负数、非数字、溢出或超过硬上限的值一律回退默认下限（50,000,000 步 / 8 MiB 槽），绝不放宽或关闭限制。槽预算覆盖本身同样受 `SlotBytes` 上限检查约束（小预算触发 `SlotBytes` 拒绝）。稿件或模板参数不能设置预算。墙钟、取消、帧和控制台字节限制保持不变。
+
+  选定依据（调试构建、90,091 UTF-16 / 154,783 UTF-8 长稿 25 份实测）：平衡拼接改写后全链路精确步数 558,924,526（取 800,000,000 留约 43% 余量且低于 10 亿硬上限）；最小通过槽预算在 36–40 MiB 之间（取 64 MiB 留余量）；原 50,000,000 步与 8 MiB 槽默认会分别在中稿（67,947,560 步）和长稿触发预算拒绝，而预算保护本身保持开启。

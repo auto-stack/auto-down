@@ -296,10 +296,7 @@ export function sourceVersion(src: string): string {
 }
 
 export function srcWithoutBom(src: string): string {
-    if (bomBytesOf(src) == 0) {
-        return src;
-    }
-    return src.slice(1, Number(src.length));
+    return src.split(String.fromCharCode(65279)).join("");
 }
 
 export function bomBytesOf(src: string): number {
@@ -420,7 +417,7 @@ export function scanBracket(line: string, i: number, rowByte: number, blockIdx: 
         const close = findStrFrom(line, "]]", p + 2);
         if (close != -1) {
             const inner = line.slice(p + 2, close);
-            const t = inner.trim();
+            const t = trimAscii(inner);
             let ok: boolean = t != "";
             if (ok) {
                 if (findStr(t, "|") != -1) {
@@ -572,7 +569,7 @@ export function rowTrimCR(line: string): string {
 
 export function rowIsBlank(line: string): boolean {
     const t = rowTrimCR(line);
-    if (t.trim() == "") {
+    if (trimAscii(t) == "") {
         return true;
     }
     return false;
@@ -613,11 +610,222 @@ export function rowKey(line: string): string {
     return t;
 }
 
+export function isBlankCode(c: number): boolean {
+    if (c == 32) {
+        return true;
+    }
+    if (c == 9) {
+        return true;
+    }
+    if (c == 10) {
+        return true;
+    }
+    if (c == 13) {
+        return true;
+    }
+    return false;
+}
+
+export function trimAscii(text: string): string {
+    const n: number = Number(text.length);
+    let a: number = 0;
+    while (a < n) {
+        if (!isBlankCode(text.charCodeAt(a))) {
+            break;
+        }
+        a += 1;
+    }
+    let b: number = n;
+    while (b > a) {
+        if (!isBlankCode(text.charCodeAt(b - 1))) {
+            break;
+        }
+        b -= 1;
+    }
+    if (a == 0) {
+        if (b == n) {
+            return text;
+        }
+    }
+    return text.slice(a, b);
+}
+
+export function indentOf(line: string): number {
+    let w: number = 0;
+    let i: number = 0;
+    const n: number = Number(line.length);
+    while (i < n) {
+        const c = line.charCodeAt(i);
+        if (c == 32) {
+            w += 1;
+        } else {
+            if (c == 9) {
+                w += 4;
+            } else {
+                break;
+            }
+        }
+        i += 1;
+    }
+    return w;
+}
+
+export function containerIndent(line: string): number {
+    const w = indentOf(line);
+    const n: number = Number(line.length);
+    let i: number = 0;
+    let mark: number = 0;
+    
+
+    while (i < n) {
+        const c = line.charCodeAt(i);
+        if (c != 32) {
+            if (c != 9) {
+                break;
+            }
+        }
+        i += 1;
+    }
+    if (i >= n) {
+        return w;
+    }
+    const c0 = line.charCodeAt(i);
+    if (c0 == 45) {
+        mark = 1;
+    } else {
+        if (c0 == 42) {
+            mark = 1;
+        } else {
+            if (c0 == 43) {
+                mark = 1;
+            }
+        }
+    }
+    let j: number = i;
+    if (mark == 1) {
+        j = i + 1;
+    } else {
+        
+
+        let k: number = i;
+        while (k < n) {
+            const d = line.charCodeAt(k);
+            if (d < 48) {
+                break;
+            }
+            if (d > 57) {
+                break;
+            }
+            k += 1;
+        }
+        if (k > i) {
+            if (k < n) {
+                const e = line.charCodeAt(k);
+                if (e == 46) {
+                    j = k + 1;
+                }
+                if (e == 41) {
+                    j = k + 1;
+                }
+            }
+        }
+    }
+    if (j == i) {
+        return w;
+    }
+    
+
+    let mw: number = 0;
+    let q: number = i;
+    while (q < j) {
+        const c = line.charCodeAt(q);
+        if (c == 9) {
+            mw += 4;
+        } else {
+            mw += 1;
+        }
+        q += 1;
+    }
+    let content: number = w + mw;
+    
+
+    while (j < n) {
+        const c = line.charCodeAt(j);
+        if (c == 32) {
+            content += 1;
+        } else {
+            if (c == 9) {
+                content += 4;
+            } else {
+                break;
+            }
+        }
+        j += 1;
+    }
+    return content;
+}
+
+export function fenceMarkOf(key: string): number {
+    if (indentOf(key) >= 4) {
+        return 0;
+    }
+    const t = trimAscii(key);
+    const n: number = Number(t.length);
+    if (n < 3) {
+        return 0;
+    }
+    const first = t.charCodeAt(0);
+    if (first != 96) {
+        if (first != 126) {
+            return 0;
+        }
+    }
+    if (t.charCodeAt(1) != first) {
+        return 0;
+    }
+    if (t.charCodeAt(2) != first) {
+        return 0;
+    }
+    return first;
+}
+
+export function fenceRunOf(key: string): number {
+    const t = trimAscii(key);
+    let run: number = 0;
+    const n: number = Number(t.length);
+    while (run < n) {
+        if (t.charCodeAt(run) != t.charCodeAt(0)) {
+            break;
+        }
+        run += 1;
+    }
+    return run;
+}
+
+export function fenceCloses(key: string, mark: number, run: number): boolean {
+    if (indentOf(key) >= 4) {
+        return false;
+    }
+    const t = trimAscii(key);
+    const n: number = Number(t.length);
+    if (n < run) {
+        return false;
+    }
+    let i: number = 0;
+    while (i < n) {
+        if (t.charCodeAt(i) != mark) {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
+}
+
 export function isUnknownExtRow(line: string, blockKind: string): boolean {
     if (blockKind != "paragraph") {
         return false;
     }
-    const t = rowKey(line).trim();
+    const t = trimAscii(rowKey(line));
     if (!startsWithAt(t, "$", 0)) {
         return false;
     }
@@ -679,8 +887,6 @@ export function parseSourceMap(src: string, format: string): SrcDoc {
     const lines = src.split("\n");
     const starts = lineStartBytes(lines);
     
-
-
 
 
 
@@ -762,14 +968,44 @@ export function parseSourceMap(src: string, format: string): SrcDoc {
                     if (guarded) {
                         pushSeg(segs, "code", bStart, bEnd, 0, 0, "", blockIdx);
                     } else {
+                        
+
+
+
+
                         let lr: number = firstRow;
+                        const base = containerIndent(lines[firstRow]);
+                        let fenceMark: number = 0;
+                        let fenceRun: number = 0;
                         while (lr <= endRow) {
-                            if (isUnknownExtRow(lines[lr], r.kind)) {
-                                let ue = starts[lr];
-                                ue += byteLengthOf(rowTrimCR(lines[lr]));
-                                pushSeg(segs, "unknown", starts[lr], ue, 0, 0, "", blockIdx);
+                            const row = lines[lr];
+                            const key = rowKey(row);
+                            let rowEnd = starts[lr];
+                            rowEnd += byteLengthOf(rowTrimCR(row));
+                            if (fenceMark != 0) {
+                                pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx);
+                                if (fenceCloses(key, fenceMark, fenceRun)) {
+                                    fenceMark = 0;
+                                }
                             } else {
-                                scanRowInline(lines[lr], starts[lr], blockIdx, segs);
+                                const mark = fenceMarkOf(key);
+                                let extra = indentOf(row);
+                                extra -= base;
+                                if (mark != 0) {
+                                    pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx);
+                                    fenceMark = mark;
+                                    fenceRun = fenceRunOf(key);
+                                } else {
+                                    if (extra >= 4) {
+                                        pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx);
+                                    } else {
+                                        if (isUnknownExtRow(row, r.kind)) {
+                                            pushSeg(segs, "unknown", starts[lr], rowEnd, 0, 0, "", blockIdx);
+                                        } else {
+                                            scanRowInline(row, starts[lr], blockIdx, segs);
+                                        }
+                                    }
+                                }
                             }
                             lr += 1;
                         }

@@ -17,7 +17,7 @@ fn corpus_dir() -> std::path::PathBuf {
 #[test]
 fn source_map_corpus_matches_the_independent_expectations() {
     let (cases, assertions) = check::run_corpus(&corpus_dir()).unwrap_or_else(|e| panic!("{e}"));
-    assert!(cases >= 20, "corpus has {cases} cases");
+    assert!(cases >= 25, "corpus has {cases} cases");
     assert!(
         assertions >= cases,
         "{assertions} assertions across {cases} cases"

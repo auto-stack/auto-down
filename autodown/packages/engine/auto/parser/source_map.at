@@ -266,9 +266,13 @@ pub fn sourceVersion(src str) str {
     return head + tail
 }
 
+// The text the block-row parser sees: every U+FEFF removed. That parser
+// blanks a line with `.trim()`, which drops U+FEFF on the TS target and
+// keeps it on Rust, so a BOM — at offset 0 or anywhere else — made its block
+// rows differ between the two ends. Row indices are unchanged and the
+// offsets below come from the ORIGINAL rows, so coordinates are unaffected.
 fn srcWithoutBom(src str) str {
-    if bomBytesOf(src) == 0 { return src }
-    return src.slice(1, src.length.to(int))
+    return src.split(String.fromCharCode(65279)).join("")
 }
 
 fn bomBytesOf(src str) int {
@@ -375,7 +379,7 @@ fn scanBracket(line str, i int, rowByte int, blockIdx int, mut segs List<SrcSegm
         let close = findStrFrom(line, "]]", p + 2)
         if close != -1 {
             let inner = line.slice(p + 2, close)
-            let t = inner.trim()
+            let t = trimAscii(inner)
             var ok bool = t != ""
             if ok {
                 if findStr(t, "|") != -1 { ok = false }
@@ -511,7 +515,7 @@ fn rowTrimCR(line str) str {
 
 fn rowIsBlank(line str) bool {
     let t = rowTrimCR(line)
-    if t.trim() == "" { return true }
+    if trimAscii(t) == "" { return true }
     return false
 }
 
@@ -553,9 +557,179 @@ fn rowKey(line str) str {
 // `$name(` at the start of a row that the real parser reads as plain text:
 // an extension this build does not know. It is reported `unknown` and never
 // scanned for links (the construct may carry its own syntax).
+// Blank in the portable sense: space, tab, CR, LF. (`.trim()` differs
+// between the targets on U+FEFF — JS strips it, Rust keeps it — so the
+// source map never uses it.)
+fn isBlankCode(c int) bool {
+    if c == 32 { return true }
+    if c == 9 { return true }
+    if c == 10 { return true }
+    if c == 13 { return true }
+    return false
+}
+
+pub fn trimAscii(text str) str {
+    let n int = text.length.to(int)
+    var a int = 0
+    while a < n {
+        if !isBlankCode(text.char_at(a)) { break }
+        a += 1
+    }
+    var b int = n
+    while b > a {
+        if !isBlankCode(text.char_at(b - 1)) { break }
+        b -= 1
+    }
+    if a == 0 {
+        if b == n { return text }
+    }
+    return text.slice(a, b)
+}
+
+// Columns of leading blanks (a tab is 4).
+fn indentOf(line str) int {
+    var w int = 0
+    var i int = 0
+    let n int = line.length.to(int)
+    while i < n {
+        let c = line.char_at(i)
+        if c == 32 {
+            w += 1
+        } else {
+            if c == 9 {
+                w += 4
+            } else {
+                break
+            }
+        }
+        i += 1
+    }
+    return w
+}
+
+// Column where the content of a container's first row starts: past a list
+// marker ("- ", "* ", "1. ", "1) ") when there is one.
+fn containerIndent(line str) int {
+    let w = indentOf(line)
+    let n int = line.length.to(int)
+    var i int = 0
+    var mark int = 0
+    // walk to the first non-blank unit (its column is the indent, `w`)
+    while i < n {
+        let c = line.char_at(i)
+        if c != 32 {
+            if c != 9 { break }
+        }
+        i += 1
+    }
+    if i >= n { return w }
+    let c0 = line.char_at(i)
+    if c0 == 45 {
+        mark = 1
+    } else {
+        if c0 == 42 {
+            mark = 1
+        } else {
+            if c0 == 43 {
+                mark = 1
+            }
+        }
+    }
+    var j int = i
+    if mark == 1 {
+        j = i + 1
+    } else {
+        // ordered: digits then "." or ")"
+        var k int = i
+        while k < n {
+            let d = line.char_at(k)
+            if d < 48 { break }
+            if d > 57 { break }
+            k += 1
+        }
+        if k > i {
+            if k < n {
+                let e = line.char_at(k)
+                if e == 46 { j = k + 1 }
+                if e == 41 { j = k + 1 }
+            }
+        }
+    }
+    if j == i { return w }
+    // the marker's own width in columns (digits count one column each)
+    var mw int = 0
+    var q int = i
+    while q < j {
+        let c = line.char_at(q)
+        if c == 9 {
+            mw += 4
+        } else {
+            mw += 1
+        }
+        q += 1
+    }
+    var content = w + mw
+    // spaces after the marker belong to the marker
+    while j < n {
+        let c = line.char_at(j)
+        if c == 32 {
+            content += 1
+        } else {
+            if c == 9 {
+                content += 4
+            } else {
+                break
+            }
+        }
+        j += 1
+    }
+    return content
+}
+
+// Fence opener on a row (already CR/BOM-stripped): 96 or 126 when the row
+// opens a ``` / ~~~ fence at an indent below 4, else 0.
+fn fenceMarkOf(key str) int {
+    if indentOf(key) >= 4 { return 0 }
+    let t = trimAscii(key)
+    let n int = t.length.to(int)
+    if n < 3 { return 0 }
+    let first = t.char_at(0)
+    if first != 96 {
+        if first != 126 { return 0 }
+    }
+    if t.char_at(1) != first { return 0 }
+    if t.char_at(2) != first { return 0 }
+    return first
+}
+
+fn fenceRunOf(key str) int {
+    let t = trimAscii(key)
+    var run int = 0
+    let n int = t.length.to(int)
+    while run < n {
+        if t.char_at(run) != t.char_at(0) { break }
+        run += 1
+    }
+    return run
+}
+
+// A closing fence row: the same marker, at least as long, nothing else.
+fn fenceCloses(key str, mark int, run int) bool {
+    if indentOf(key) >= 4 { return false }
+    let t = trimAscii(key)
+    let n int = t.length.to(int)
+    if n < run { return false }
+    var i int = 0
+    while i < n {
+        if t.char_at(i) != mark { return false }
+        i += 1
+    }
+    return true
+}
+
 fn isUnknownExtRow(line str, blockKind str) bool {
     if blockKind != "paragraph" { return false }
-    let t = rowKey(line).trim()
+    let t = trimAscii(rowKey(line))
     if !startsWithAt(t, "$", 0) { return false }
     if t.length.to(int) < 3 { return false }
     let c = t.char_at(1)
@@ -600,11 +774,9 @@ pub fn parseSourceMap(src str, format str) SrcDoc {
     let bom int = bomBytesOf(src)
     let lines = src.split("\n")
     let starts = lineStartBytes(lines)
-    // The block rows come from the real parser, fed the text WITHOUT a
-    // leading BOM: that parser trims a line with `.trim()`, which strips
-    // U+FEFF on the TS target and keeps it on Rust — the first row of a BOM
-    // file would otherwise read differently on the two ends. Row indices are
-    // unchanged, so the mapping below still addresses the original bytes.
+    // The block rows come from the real parser, fed the text WITHOUT any
+    // U+FEFF (see srcWithoutBom); row indices still address the original
+    // bytes.
     let scan = srcWithoutBom(src)
     let pd = preprocessMarkdown(scan)
     let mlines = pd.md.split("\n")
@@ -674,14 +846,43 @@ pub fn parseSourceMap(src str, format str) SrcDoc {
                     if guarded {
                         pushSeg(segs, "code", bStart, bEnd, 0, 0, "", blockIdx)
                     } else {
+                        // Inside a container (list item, quote) code nests too:
+                        // a fence tracks row by row, and a row indented 4+
+                        // columns past the container's content column is
+                        // indented code. Neither is scanned for links.
                         var lr int = firstRow
+                        let base = containerIndent(lines[firstRow])
+                        var fenceMark int = 0
+                        var fenceRun int = 0
                         while lr <= endRow {
-                            if isUnknownExtRow(lines[lr], r.kind) {
-                                var ue = starts[lr]
-                                ue += byteLengthOf(rowTrimCR(lines[lr]))
-                                pushSeg(segs, "unknown", starts[lr], ue, 0, 0, "", blockIdx)
+                            let row = lines[lr]
+                            let key = rowKey(row)
+                            var rowEnd = starts[lr]
+                            rowEnd += byteLengthOf(rowTrimCR(row))
+                            if fenceMark != 0 {
+                                pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx)
+                                if fenceCloses(key, fenceMark, fenceRun) {
+                                    fenceMark = 0
+                                }
                             } else {
-                                scanRowInline(lines[lr], starts[lr], blockIdx, segs)
+                                let mark = fenceMarkOf(key)
+                                var extra = indentOf(row)
+                                extra -= base
+                                if mark != 0 {
+                                    pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx)
+                                    fenceMark = mark
+                                    fenceRun = fenceRunOf(key)
+                                } else {
+                                    if extra >= 4 {
+                                        pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx)
+                                    } else {
+                                        if isUnknownExtRow(row, r.kind) {
+                                            pushSeg(segs, "unknown", starts[lr], rowEnd, 0, 0, "", blockIdx)
+                                        } else {
+                                            scanRowInline(row, starts[lr], blockIdx, segs)
+                                        }
+                                    }
+                                }
                             }
                             lr += 1
                         }

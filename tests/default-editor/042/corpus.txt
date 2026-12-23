@@ -223,3 +223,42 @@ P 2 7 "[x]"
 EXPECT ok before="[ref]"
 INVERT
 END
+CASE 21-feff-row.ad
+SEG md_link 6 12 10 11 "c"
+BATCH edit:link on the row after a FEFF row
+P 6 12 "[k](w)"
+EXPECT ok before="[b](c)"
+INVERT
+END
+CASE 22-feff-wikilink.ad
+SEG wiki_link 0 13 2 11 "﻿首页"
+BATCH edit:wiki target after an embedded FEFF
+P 5 11 "写作示例"
+EXPECT ok before="首页"
+INVERT
+END
+CASE 23-list-fence.ad
+SEG code 7 14 0 0 ""
+SEG code 15 25 0 0 ""
+SEG code 26 31 0 0 ""
+BATCH edit:list item text outside the nested fence
+P 2 6 "ENTRY"
+EXPECT ok before="item"
+INVERT
+END
+CASE 24-list-indented-code.ad
+SEG code 7 21 0 0 ""
+BATCH edit:list item text outside the indented code
+P 2 6 "ENTRY"
+EXPECT ok before="item"
+INVERT
+END
+CASE 25-bom-unknown-ext.ad
+BOM 3
+SEG unknown 0 17 0 0 ""
+SEG md_link 18 24 22 23 "u"
+BATCH edit:link after a BOM-prefixed unknown extension row
+P 18 24 "[k](w)"
+EXPECT ok before="[l](u)"
+INVERT
+END

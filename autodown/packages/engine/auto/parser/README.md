@@ -175,7 +175,18 @@ for the source. The source map reports where things are in the ORIGINAL text:
   applying anything: a stale version, an out-of-range offset, an offset inside
   a code point, the BOM region or an overlap rejects the WHOLE batch with a
   reason list — text and revision unchanged;
-- `invertPatches(applied)` restores the original bytes exactly.
+- `invertPatches(applied)` restores the original bytes exactly. Precondition:
+  `applied` is the list `applySourcePatches` returned, in its order (ascending
+  by offset); a reordered list is outside the contract.
+- `locatable` is a defensive flag: the current `preprocessMarkdown` builds
+  `sourceRows` in lockstep with its output rows, so `source_rows_mismatch`
+  cannot fire; it exists so a future parser change that breaks the row
+  mapping is refused instead of mis-located.
+- Code is recognized wherever it nests: a fence is tracked row by row inside
+  a block (list item, quote), and a row indented 4+ columns past its
+  container's content column is indented code — neither is scanned for links.
+- Blanks are the portable set (space, tab, CR, LF): `trimAscii`, never
+  `.trim()`, whose treatment of U+FEFF differs between the targets.
 
 Both targets are written by ONE run: `node auto/parser/gen.mjs --source-map-only`
 emits `src/parser/source-map.ts` (post-fixes M1 + C1) and `rust/src/source_map.rs`
@@ -207,8 +218,8 @@ auto-lang, so they are recorded for the ACE A2R lane's owner)
 1. `.trim()` and U+FEFF — `line.trim()` is `String.prototype.trim` on TS
    (strips the BOM) and `str::trim` on Rust (keeps it). The parser's first
    row of a BOM file therefore classifies differently on the two targets; the
-   source map sidesteps it by feeding the block-row parser the text WITHOUT a
-   leading BOM.
+   source map sidesteps it by feeding the block-row parser the text with
+   EVERY U+FEFF removed (`srcWithoutBom`) and by never calling `.trim()`.
 2. a `for c in s` loop variable through `.to(str)` — TS emits `String(c)`,
    Rust emits `format!("{:?}", c)`, i.e. the Debug form `'x'` with quotes and
    escapes. It compiles and silently corrupts text; `charsOf` avoids it.

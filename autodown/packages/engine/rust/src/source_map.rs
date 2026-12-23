@@ -252,25 +252,15 @@ pub fn sourceVersion(src: &str) -> String {
 }
 
 fn srcWithoutBom(src: &str) -> String {
-    if bomBytesOf(src) == 0 {
-        return src.to_string();
-    }
-    return {
-        let __a2r_s = &(src);
-        let __a2r_a = (1) as usize;
-        let __a2r_b = (src.chars().count() as i64) as usize;
-        let __a2r_n = __a2r_s.chars().count();
-        assert!(
-            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
-            "auto str slice out of range"
-        );
-        __a2r_s
-            .chars()
-            .skip(__a2r_a)
-            .take(__a2r_b - __a2r_a)
-            .collect::<String>()
-    }
-    .to_string();
+    return src
+        .split(
+            &char::from_u32((65279) as u32)
+                .unwrap_or('\u{0}')
+                .to_string(),
+        )
+        .map(|s| s.to_string())
+        .collect::<Vec<String>>()
+        .join("");
 }
 
 fn bomBytesOf(src: &str) -> i64 {
@@ -455,7 +445,7 @@ fn scanBracket(line: &str, i: i64, rowByte: i64, blockIdx: i64, segs: &mut Vec<S
                     .take(__a2r_b - __a2r_a)
                     .collect::<String>()
             };
-            let t = inner.trim().to_string();
+            let t = trimAscii(inner.as_str());
             let mut ok: bool = t != "";
             if ok {
                 if findStr(t.as_str(), "|") != -1 {
@@ -668,7 +658,7 @@ fn rowTrimCR(line: &str) -> String {
 
 fn rowIsBlank(line: &str) -> bool {
     let t = rowTrimCR(line);
-    if t.trim().to_string() == "" {
+    if trimAscii(t.as_str()) == "" {
         return true;
     }
     return false;
@@ -724,11 +714,239 @@ fn rowKey(line: &str) -> String {
     return t;
 }
 
+fn isBlankCode(c: i64) -> bool {
+    if c == 32 {
+        return true;
+    }
+    if c == 9 {
+        return true;
+    }
+    if c == 10 {
+        return true;
+    }
+    if c == 13 {
+        return true;
+    }
+    return false;
+}
+
+pub fn trimAscii(text: &str) -> String {
+    let n: i64 = (text.chars().count() as i64);
+    let mut a: i64 = 0;
+    while a < n {
+        if !(isBlankCode(text.chars().nth((a) as usize).unwrap_or('\0') as i64)) {
+            break;
+        }
+        a += 1;
+    }
+    let mut b: i64 = n;
+    while b > a {
+        if !(isBlankCode(text.chars().nth((b - 1) as usize).unwrap_or('\0') as i64)) {
+            break;
+        }
+        b -= 1;
+    }
+    if a == 0 {
+        if b == n {
+            return text.to_string();
+        }
+    }
+    return {
+        let __a2r_s = &(text);
+        let __a2r_a = (a) as usize;
+        let __a2r_b = (b) as usize;
+        let __a2r_n = __a2r_s.chars().count();
+        assert!(
+            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+            "auto str slice out of range"
+        );
+        __a2r_s
+            .chars()
+            .skip(__a2r_a)
+            .take(__a2r_b - __a2r_a)
+            .collect::<String>()
+    }
+    .to_string();
+}
+
+fn indentOf(line: &str) -> i64 {
+    let mut w: i64 = 0;
+    let mut i: i64 = 0;
+    let n: i64 = (line.chars().count() as i64);
+    while i < n {
+        let c = line.chars().nth((i) as usize).unwrap_or('\0') as i64;
+        if c == 32 {
+            w += 1;
+        } else {
+            if c == 9 {
+                w += 4;
+            } else {
+                break;
+            }
+        }
+
+        i += 1;
+    }
+    return w;
+}
+
+fn containerIndent(line: &str) -> i64 {
+    let w = indentOf(line);
+    let n: i64 = (line.chars().count() as i64);
+    let mut i: i64 = 0;
+    let mut mark: i64 = 0;
+
+    while i < n {
+        let c = line.chars().nth((i) as usize).unwrap_or('\0') as i64;
+        if c != 32 {
+            if c != 9 {
+                break;
+            }
+        }
+        i += 1;
+    }
+    if i >= n {
+        return w;
+    }
+    let c0 = line.chars().nth((i) as usize).unwrap_or('\0') as i64;
+    if c0 == 45 {
+        mark = 1;
+    } else {
+        if c0 == 42 {
+            mark = 1;
+        } else {
+            if c0 == 43 {
+                mark = 1;
+            }
+        }
+    }
+
+    let mut j: i64 = i;
+    if mark == 1 {
+        j = i + 1;
+    } else {
+        let mut k: i64 = i;
+        while k < n {
+            let d = line.chars().nth((k) as usize).unwrap_or('\0') as i64;
+            if d < 48 {
+                break;
+            }
+            if d > 57 {
+                break;
+            }
+            k += 1;
+        }
+        if k > i {
+            if k < n {
+                let e = line.chars().nth((k) as usize).unwrap_or('\0') as i64;
+                if e == 46 {
+                    j = k + 1;
+                }
+                if e == 41 {
+                    j = k + 1;
+                }
+            }
+        }
+    }
+
+    if j == i {
+        return w;
+    }
+
+    let mut mw: i64 = 0;
+    let mut q: i64 = i;
+    while q < j {
+        let c = line.chars().nth((q) as usize).unwrap_or('\0') as i64;
+        if c == 9 {
+            mw += 4;
+        } else {
+            mw += 1;
+        }
+
+        q += 1;
+    }
+    let mut content: i64 = w + mw;
+
+    while j < n {
+        let c = line.chars().nth((j) as usize).unwrap_or('\0') as i64;
+        if c == 32 {
+            content += 1;
+        } else {
+            if c == 9 {
+                content += 4;
+            } else {
+                break;
+            }
+        }
+
+        j += 1;
+    }
+    return content;
+}
+
+fn fenceMarkOf(key: &str) -> i64 {
+    if indentOf(key) >= 4 {
+        return 0;
+    }
+    let t = trimAscii(key);
+    let n: i64 = (t.chars().count() as i64);
+    if n < 3 {
+        return 0;
+    }
+    let first = t.chars().nth((0) as usize).unwrap_or('\0') as i64;
+    if first != 96 {
+        if first != 126 {
+            return 0;
+        }
+    }
+    if t.chars().nth((1) as usize).unwrap_or('\0') as i64 != first {
+        return 0;
+    }
+    if t.chars().nth((2) as usize).unwrap_or('\0') as i64 != first {
+        return 0;
+    }
+    return first;
+}
+
+fn fenceRunOf(key: &str) -> i64 {
+    let t = trimAscii(key);
+    let mut run: i64 = 0;
+    let n: i64 = (t.chars().count() as i64);
+    while run < n {
+        if t.chars().nth((run) as usize).unwrap_or('\0') as i64
+            != t.chars().nth((0) as usize).unwrap_or('\0') as i64
+        {
+            break;
+        }
+        run += 1;
+    }
+    return run;
+}
+
+fn fenceCloses(key: &str, mark: i64, run: i64) -> bool {
+    if indentOf(key) >= 4 {
+        return false;
+    }
+    let t = trimAscii(key);
+    let n: i64 = (t.chars().count() as i64);
+    if n < run {
+        return false;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if t.chars().nth((i) as usize).unwrap_or('\0') as i64 != mark {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
+}
+
 fn isUnknownExtRow(line: &str, blockKind: &str) -> bool {
     if blockKind != "paragraph" {
         return false;
     }
-    let t = rowKey(line).trim().to_string();
+    let t = trimAscii(rowKey(line).as_str());
     if !(startsWithAt(t.as_str(), "$", 0)) {
         return false;
     }
@@ -888,28 +1106,79 @@ pub fn parseSourceMap(src: &str, format: &str) -> SrcDoc {
                         pushSeg(&mut segs, "code", bStart, bEnd, 0, 0, "", blockIdx);
                     } else {
                         let mut lr: i64 = firstRow;
+                        let base = containerIndent(lines[(firstRow) as usize].as_str());
+                        let mut fenceMark: i64 = 0;
+                        let mut fenceRun: i64 = 0;
                         while lr <= endRow {
-                            if isUnknownExtRow(lines[(lr) as usize].as_str(), r.kind.as_str()) {
-                                let mut ue = starts[(lr) as usize].clone();
-                                ue +=
-                                    byteLengthOf(rowTrimCR(lines[(lr) as usize].as_str()).as_str());
+                            let row = lines[(lr) as usize].clone();
+                            let key = rowKey(row.as_str());
+                            let mut rowEnd = starts[(lr) as usize].clone();
+                            rowEnd += byteLengthOf(rowTrimCR(row.as_str()).as_str());
+                            if fenceMark != 0 {
                                 pushSeg(
                                     &mut segs,
-                                    "unknown",
+                                    "code",
                                     starts[(lr) as usize].clone(),
-                                    ue,
+                                    rowEnd,
                                     0,
                                     0,
                                     "",
                                     blockIdx,
                                 );
+                                if fenceCloses(key.as_str(), fenceMark, fenceRun) {
+                                    fenceMark = 0;
+                                }
                             } else {
-                                scanRowInline(
-                                    lines[(lr) as usize].as_str(),
-                                    starts[(lr) as usize].clone(),
-                                    blockIdx,
-                                    &mut segs,
-                                );
+                                let mark = fenceMarkOf(key.as_str());
+                                let mut extra = indentOf(row.as_str());
+                                extra -= base;
+                                if mark != 0 {
+                                    pushSeg(
+                                        &mut segs,
+                                        "code",
+                                        starts[(lr) as usize].clone(),
+                                        rowEnd,
+                                        0,
+                                        0,
+                                        "",
+                                        blockIdx,
+                                    );
+                                    fenceMark = mark;
+                                    fenceRun = fenceRunOf(key.as_str());
+                                } else {
+                                    if extra >= 4 {
+                                        pushSeg(
+                                            &mut segs,
+                                            "code",
+                                            starts[(lr) as usize].clone(),
+                                            rowEnd,
+                                            0,
+                                            0,
+                                            "",
+                                            blockIdx,
+                                        );
+                                    } else {
+                                        if isUnknownExtRow(row.as_str(), r.kind.as_str()) {
+                                            pushSeg(
+                                                &mut segs,
+                                                "unknown",
+                                                starts[(lr) as usize].clone(),
+                                                rowEnd,
+                                                0,
+                                                0,
+                                                "",
+                                                blockIdx,
+                                            );
+                                        } else {
+                                            scanRowInline(
+                                                row.as_str(),
+                                                starts[(lr) as usize].clone(),
+                                                blockIdx,
+                                                &mut segs,
+                                            );
+                                        }
+                                    }
+                                }
                             }
 
                             lr += 1;

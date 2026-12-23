@@ -884,8 +884,46 @@ fn containerIndent(line: &str) -> i64 {
     return content;
 }
 
-fn fenceMarkOf(key: &str) -> i64 {
-    if indentOf(key) >= 4 {
+fn unquote(key: &str) -> String {
+    let n: i64 = (key.chars().count() as i64);
+    if n == 0 {
+        return key.to_string();
+    }
+    if key.chars().nth((0) as usize).unwrap_or('\0') as i64 != 62 {
+        return key.to_string();
+    }
+    let mut cut: i64 = 1;
+    if n > 1 {
+        let c = key.chars().nth((1) as usize).unwrap_or('\0') as i64;
+        if c == 32 {
+            cut = 2;
+        }
+        if c == 9 {
+            cut = 2;
+        }
+    }
+    return {
+        let __a2r_s = &(key);
+        let __a2r_a = (cut) as usize;
+        let __a2r_b = (n) as usize;
+        let __a2r_n = __a2r_s.chars().count();
+        assert!(
+            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
+            "auto str slice out of range"
+        );
+        __a2r_s
+            .chars()
+            .skip(__a2r_a)
+            .take(__a2r_b - __a2r_a)
+            .collect::<String>()
+    }
+    .to_string();
+}
+
+fn fenceMarkOf(key: &str, base: i64) -> i64 {
+    let mut rel = indentOf(key);
+    rel -= base;
+    if rel > 3 {
         return 0;
     }
     let t = trimAscii(key);
@@ -923,8 +961,10 @@ fn fenceRunOf(key: &str) -> i64 {
     return run;
 }
 
-fn fenceCloses(key: &str, mark: i64, run: i64) -> bool {
-    if indentOf(key) >= 4 {
+fn fenceCloses(key: &str, base: i64, mark: i64, run: i64) -> bool {
+    let mut rel = indentOf(key);
+    rel -= base;
+    if rel > 3 {
         return false;
     }
     let t = trimAscii(key);
@@ -1111,7 +1151,7 @@ pub fn parseSourceMap(src: &str, format: &str) -> SrcDoc {
                         let mut fenceRun: i64 = 0;
                         while lr <= endRow {
                             let row = lines[(lr) as usize].clone();
-                            let key = rowKey(row.as_str());
+                            let key = unquote(rowKey(row.as_str()).as_str());
                             let mut rowEnd = starts[(lr) as usize].clone();
                             rowEnd += byteLengthOf(rowTrimCR(row.as_str()).as_str());
                             if fenceMark != 0 {
@@ -1125,12 +1165,12 @@ pub fn parseSourceMap(src: &str, format: &str) -> SrcDoc {
                                     "",
                                     blockIdx,
                                 );
-                                if fenceCloses(key.as_str(), fenceMark, fenceRun) {
+                                if fenceCloses(key.as_str(), base, fenceMark, fenceRun) {
                                     fenceMark = 0;
                                 }
                             } else {
-                                let mark = fenceMarkOf(key.as_str());
-                                let mut extra = indentOf(row.as_str());
+                                let mark = fenceMarkOf(key.as_str(), base);
+                                let mut extra = indentOf(key.as_str());
                                 extra -= base;
                                 if mark != 0 {
                                     pushSeg(

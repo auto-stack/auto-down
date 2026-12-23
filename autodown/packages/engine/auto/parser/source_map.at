@@ -686,10 +686,27 @@ fn containerIndent(line str) int {
     return content
 }
 
-// Fence opener on a row (already CR/BOM-stripped): 96 or 126 when the row
-// opens a ``` / ~~~ fence at an indent below 4, else 0.
-fn fenceMarkOf(key str) int {
-    if indentOf(key) >= 4 { return 0 }
+// One blockquote marker (" >", "> ") removed from a CR/BOM-stripped row.
+fn unquote(key str) str {
+    let n int = key.length.to(int)
+    if n == 0 { return key }
+    if key.char_at(0) != 62 { return key }
+    var cut int = 1
+    if n > 1 {
+        let c = key.char_at(1)
+        if c == 32 { cut = 2 }
+        if c == 9 { cut = 2 }
+    }
+    return key.slice(cut, n)
+}
+
+// Fence opener on a row (already CR/BOM/quote-stripped): 96 or 126 when the
+// row opens a ``` / ~~~ fence at most 3 columns past the container's
+// content column `base`, else 0.
+fn fenceMarkOf(key str, base int) int {
+    var rel = indentOf(key)
+    rel -= base
+    if rel > 3 { return 0 }
     let t = trimAscii(key)
     let n int = t.length.to(int)
     if n < 3 { return 0 }
@@ -714,8 +731,10 @@ fn fenceRunOf(key str) int {
 }
 
 // A closing fence row: the same marker, at least as long, nothing else.
-fn fenceCloses(key str, mark int, run int) bool {
-    if indentOf(key) >= 4 { return false }
+fn fenceCloses(key str, base int, mark int, run int) bool {
+    var rel = indentOf(key)
+    rel -= base
+    if rel > 3 { return false }
     let t = trimAscii(key)
     let n int = t.length.to(int)
     if n < run { return false }
@@ -856,17 +875,17 @@ pub fn parseSourceMap(src str, format str) SrcDoc {
                         var fenceRun int = 0
                         while lr <= endRow {
                             let row = lines[lr]
-                            let key = rowKey(row)
+                            let key = unquote(rowKey(row))
                             var rowEnd = starts[lr]
                             rowEnd += byteLengthOf(rowTrimCR(row))
                             if fenceMark != 0 {
                                 pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx)
-                                if fenceCloses(key, fenceMark, fenceRun) {
+                                if fenceCloses(key, base, fenceMark, fenceRun) {
                                     fenceMark = 0
                                 }
                             } else {
-                                let mark = fenceMarkOf(key)
-                                var extra = indentOf(row)
+                                let mark = fenceMarkOf(key, base)
+                                var extra = indentOf(key)
                                 extra -= base
                                 if mark != 0 {
                                     pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx)

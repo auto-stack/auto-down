@@ -90,7 +90,7 @@ const cases = loadCorpus(CORPUS_DIR)
 
 describe('PLAN-042 source map (TS emission) — engine corpus', () => {
   it('corpus loads with the directed inputs', () => {
-    expect(cases.length).toBeGreaterThanOrEqual(25)
+    expect(cases.length).toBeGreaterThanOrEqual(28)
     for (const c of cases) {
       // every offset in the corpus is derived from the same bytes the engine sees
       expect(byteLengthOf(c.src)).toBe(Buffer.from(c.src, 'utf8').length)

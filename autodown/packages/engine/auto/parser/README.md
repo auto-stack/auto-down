@@ -182,9 +182,13 @@ for the source. The source map reports where things are in the ORIGINAL text:
   `sourceRows` in lockstep with its output rows, so `source_rows_mismatch`
   cannot fire; it exists so a future parser change that breaks the row
   mapping is refused instead of mis-located.
-- Code is recognized wherever it nests: a fence is tracked row by row inside
-  a block (list item, quote), and a row indented 4+ columns past its
-  container's content column is indented code — neither is scanned for links.
+- Code is recognized wherever it nests. Inside every block a row is read
+  after one blockquote marker (`unquote`) and relative to the container's
+  content column (`containerIndent`: past a list marker): a ``` / ~~~ fence
+  opened at most 3 columns past it is tracked row by row until a closer at
+  the same bound, and a row 4+ columns past it is indented code — neither is
+  scanned for links. Approximations, both in the safe direction: a tab is 4
+  columns; a marker not followed by a blank (`1.item`) is treated as a marker.
 - Blanks are the portable set (space, tab, CR, LF): `trimAscii`, never
   `.trim()`, whose treatment of U+FEFF differs between the targets.
 

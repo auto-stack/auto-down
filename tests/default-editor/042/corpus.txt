@@ -262,3 +262,30 @@ P 18 24 "[k](w)"
 EXPECT ok before="[l](u)"
 INVERT
 END
+CASE 26-list-fence-rel2.ad
+SEG code 7 16 0 0 ""
+SEG code 17 29 0 0 ""
+SEG code 30 37 0 0 ""
+BATCH edit:list item text outside the fence
+P 2 6 "ENTRY"
+EXPECT ok before="item"
+INVERT
+END
+CASE 27-quote-fence.ad
+SEG code 0 7 0 0 ""
+SEG code 8 18 0 0 ""
+SEG code 19 24 0 0 ""
+BATCH edit:fence info string inside a quote
+P 5 7 "text"
+EXPECT ok before="md"
+INVERT
+END
+CASE 28-nested-list-fence.ad
+SEG code 10 19 0 0 ""
+SEG code 20 32 0 0 ""
+SEG code 33 40 0 0 ""
+BATCH edit:nested list item outside the fence
+P 6 9 "- B"
+EXPECT ok before="- b"
+INVERT
+END

@@ -755,8 +755,31 @@ export function containerIndent(line: string): number {
     return content;
 }
 
-export function fenceMarkOf(key: string): number {
-    if (indentOf(key) >= 4) {
+export function unquote(key: string): string {
+    const n: number = Number(key.length);
+    if (n == 0) {
+        return key;
+    }
+    if (key.char_at(0) != 62) {
+        return key;
+    }
+    let cut: number = 1;
+    if (n > 1) {
+        const c = key.char_at(1);
+        if (c == 32) {
+            cut = 2;
+        }
+        if (c == 9) {
+            cut = 2;
+        }
+    }
+    return key.slice(cut, n);
+}
+
+export function fenceMarkOf(key: string, base: number): number {
+    let rel = indentOf(key);
+    rel -= base;
+    if (rel > 3) {
         return 0;
     }
     const t = trimAscii(key);
@@ -792,8 +815,10 @@ export function fenceRunOf(key: string): number {
     return run;
 }
 
-export function fenceCloses(key: string, mark: number, run: number): boolean {
-    if (indentOf(key) >= 4) {
+export function fenceCloses(key: string, base: number, mark: number, run: number): boolean {
+    let rel = indentOf(key);
+    rel -= base;
+    if (rel > 3) {
         return false;
     }
     const t = trimAscii(key);
@@ -969,17 +994,17 @@ export function parseSourceMap(src: string, format: string): SrcDoc {
                         let fenceRun: number = 0;
                         while (lr <= endRow) {
                             const row = lines[lr];
-                            const key = rowKey(row);
+                            const key = unquote(rowKey(row));
                             let rowEnd = starts[lr];
                             rowEnd += byteLengthOf(rowTrimCR(row));
                             if (fenceMark != 0) {
                                 pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx);
-                                if (fenceCloses(key, fenceMark, fenceRun)) {
+                                if (fenceCloses(key, base, fenceMark, fenceRun)) {
                                     fenceMark = 0;
                                 }
                             } else {
-                                const mark = fenceMarkOf(key);
-                                let extra = indentOf(row);
+                                const mark = fenceMarkOf(key, base);
+                                let extra = indentOf(key);
                                 extra -= base;
                                 if (mark != 0) {
                                     pushSeg(segs, "code", starts[lr], rowEnd, 0, 0, "", blockIdx);

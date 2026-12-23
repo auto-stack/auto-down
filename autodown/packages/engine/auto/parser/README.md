@@ -182,7 +182,9 @@ for the source. The source map reports where things are in the ORIGINAL text:
   `sourceRows` in lockstep with its output rows, so `source_rows_mismatch`
   cannot fire; it exists so a future parser change that breaks the row
   mapping is refused instead of mis-located.
-- Code is recognized wherever it nests. Inside every block a row is read
+- Code is recognized in lists and after one blockquote marker (a fence in
+  a quote nested in a list, or in a two-level quote, is not tracked and its
+  links are reported). Inside every block a row is read
   after one blockquote marker (`unquote`) and relative to the container's
   content column (`containerIndent`: past a list marker): a ``` / ~~~ fence
   opened at most 3 columns past it is tracked row by row until a closer at

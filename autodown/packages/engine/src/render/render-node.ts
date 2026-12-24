@@ -15,6 +15,7 @@
 import { h, type VNode } from 'vue'
 import { resolvePanelRenderer, specForNode, type RevealBudget } from './panel-registry'
 import { openWikilink } from './wikilink-opener'
+import { hasDocLinkHandler, isExternalHref, openDocLink, wikilinksAreLinks } from './doc-link-policy'
 import { renderKatexPreview } from './preview'
 // side effect only: block-widget-panels registers the family widgets' view
 // faces on the registry custom slot (plan 033 T5 renderCodeblockPanel's
@@ -86,18 +87,40 @@ function renderInlineNode(node: any, final: boolean | undefined, budget?: Reveal
       return h('del', { class: 'strikethrough-node' }, renderInlineChildren(node.children, final, budget))
     case 'inline_code':
       return h('code', { class: 'inline-code' }, [h('span', node.code)])
-    case 'link':
+    case 'link': {
+      // auto-jade PLAN-046: a relative document target inside the workspace
+      // is routed to the app's link handler (raw href — path, query and
+      // anchor untouched); anything else keeps the plain external anchor.
+      const href = node.href ?? ''
+      if (hasDocLinkHandler() && !isExternalHref(href)) {
+        return h(
+          'a',
+          {
+            class: 'link-node',
+            href,
+            title: node.title ?? undefined,
+            'data-doc-link': '',
+            onClick: (ev: MouseEvent) => {
+              ev.preventDefault()
+              ev.stopPropagation()
+              openDocLink(href)
+            },
+          },
+          renderInlineChildren(node.children, final, budget)
+        )
+      }
       return h(
         'a',
         {
           class: 'link-node',
-          href: node.href,
+          href,
           title: node.title ?? undefined,
           target: '_blank',
           rel: 'noopener noreferrer',
         },
         renderInlineChildren(node.children, final, budget)
       )
+    }
     case 'image':
       return h('span', { class: 'image-node-container' }, [
         h('img', {
@@ -141,6 +164,14 @@ function renderInlineNode(node: any, final: boolean | undefined, budget?: Reveal
       // payload to the app-facing opener). Raw inner keeps `#` out of the
       // title slot; whitespace trims like the old regex did.
       const raw = node.title ?? ''
+      // auto-jade PLAN-046: Markdown keeps `[[..]]` literal — the source
+      // text is shown and nothing is emitted (no library extension unless
+      // the host chose the AutoDown format explicitly).
+      if (!wikilinksAreLinks()) {
+        return h('span', { class: 'autodown-wikilink-literal', 'data-wikilink-title': raw }, [
+          `[[${raw}]]`,
+        ])
+      }
       const hash = raw.indexOf('#')
       const title = (hash >= 0 ? raw.slice(0, hash) : raw).trim()
       const blockId = hash >= 0 ? raw.slice(hash + 1).trim() : undefined

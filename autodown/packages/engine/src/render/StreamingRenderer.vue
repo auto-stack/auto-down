@@ -81,13 +81,19 @@ registerBlockComponent('Table', { stream: tableStreamFace })
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, h } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect, h } from 'vue'
 import MarkdownRender from './MarkdownRender.vue'
 import BookReadingView from './BookReadingView.vue'
 import { enableKatex, enableMermaid, enableHighlight, isCapabilityEnabled } from './optional-capabilities'
 import { common, createLowlight } from 'lowlight'
 import { toHtml } from 'hast-util-to-html'
 import { useStreamingDocument } from './useStreamingDocument'
+import {
+  currentDocLinkPolicy,
+  setDocLinkPolicy,
+  type DocFormat,
+  type DocLinkPolicy,
+} from './doc-link-policy'
 import { resolveBlockComponent } from './block-component'
 import type { VNode } from 'vue'
 
@@ -121,6 +127,14 @@ const props = withDefaults(
      *  the VM track can't see. Values per auto-lang Design 22 §7. */
     darkMode?: boolean
     accent?: 'indigo' | 'coral' | 'ocean' | 'sage' | 'amber'
+    /** auto-jade PLAN-046: document format of the rendered source. 'ad' =
+     *  `[[Target]]` are wiki links (unchanged); 'md' = Markdown keeps
+     *  `[[..]]` literal. The library extension is never implicit. */
+    format?: DocFormat
+    /** Route clicks on relative standard links to the host (`open-doc-link`,
+     *  raw href) instead of navigating. Default off: plain renders keep the
+     *  external anchor behavior. */
+    docLinks?: boolean
   }>(),
   {
     streaming: false,
@@ -132,10 +146,33 @@ const props = withDefaults(
     scrollSync: false,
     darkMode: false,
     accent: 'indigo',
+    format: 'ad',
+    docLinks: false,
   }
 )
 
-const emit = defineEmits<{ bookselect: [payload: string] }>()
+const emit = defineEmits<{
+  bookselect: [payload: string]
+  /** A relative standard link was clicked; payload = the raw href. */
+  'open-doc-link': [href: string]
+}>()
+
+// Document link policy (PLAN-046): one policy per mounted document, owned by
+// identity so this instance only ever clears its own registration.
+const docLinkPolicy: DocLinkPolicy = {
+  format: props.format,
+  openDocLink: props.docLinks ? (href: string) => emit('open-doc-link', href) : undefined,
+}
+watchEffect(() => {
+  docLinkPolicy.format = props.format
+  docLinkPolicy.openDocLink = props.docLinks
+    ? (href: string) => emit('open-doc-link', href)
+    : undefined
+  setDocLinkPolicy(docLinkPolicy)
+})
+onBeforeUnmount(() => {
+  if (currentDocLinkPolicy() === docLinkPolicy) setDocLinkPolicy(null)
+})
 
 const ACCENTS = ['indigo', 'coral', 'ocean', 'sage', 'amber'] as const
 const accentAttr = computed(() =>

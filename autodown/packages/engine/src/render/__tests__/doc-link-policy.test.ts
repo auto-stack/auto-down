@@ -97,6 +97,22 @@ describe('document link policy', () => {
     expect(onLink).not.toHaveBeenCalled()
   })
 
+  it("format 'ad' with a host handler: a wiki link click reaches the host as (title, blockId)", () => {
+    const onWiki = vi.fn()
+    setDocLinkPolicy({ format: 'ad', openWikiLink: onWiki })
+    const label = findClass(paragraph({ type: 'wikilink', title: 'A#sec' }), 'autodown-wikilink-label')
+    label.props.onClick({ stopPropagation: vi.fn() })
+    expect(onWiki).toHaveBeenCalledWith('A', 'sec')
+  })
+
+  it("format 'md': a host wiki handler never fires — literal has no click path", () => {
+    const onWiki = vi.fn()
+    setDocLinkPolicy({ format: 'md', openWikiLink: onWiki })
+    const literal = findClass(paragraph({ type: 'wikilink', title: 'A' }), 'autodown-wikilink-literal')
+    expect(literal.props.onClick).toBeUndefined()
+    expect(onWiki).not.toHaveBeenCalled()
+  })
+
   it('without a host handler, relative links keep the plain anchor (no crash)', () => {
     setDocLinkPolicy({ format: 'md' })
     const a = findClass(paragraph({ type: 'link', href: 'b.md', children: [] }), 'link-node')

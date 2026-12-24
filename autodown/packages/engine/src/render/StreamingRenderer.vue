@@ -131,9 +131,10 @@ const props = withDefaults(
      *  `[[Target]]` are wiki links (unchanged); 'md' = Markdown keeps
      *  `[[..]]` literal. The library extension is never implicit. */
     format?: DocFormat
-    /** Route clicks on relative standard links to the host (`open-doc-link`,
-     *  raw href) instead of navigating. Default off: plain renders keep the
-     *  external anchor behavior. */
+    /** Route link clicks to the host instead of navigating: relative standard
+     *  links → `open-doc-link` (raw href); wiki links (AutoDown format) →
+     *  `open-wiki-link` (title, blockId). Default off: plain renders keep the
+     *  external anchor behavior and inert wiki labels. */
     docLinks?: boolean
   }>(),
   {
@@ -155,18 +156,24 @@ const emit = defineEmits<{
   bookselect: [payload: string]
   /** A relative standard link was clicked; payload = the raw href. */
   'open-doc-link': [href: string]
+  /** A wiki link (AutoDown format) was clicked: (title, blockId). */
+  'open-wiki-link': [title: string, blockId?: string]
 }>()
 
 // Document link policy (PLAN-046): one policy per mounted document, owned by
 // identity so this instance only ever clears its own registration.
 const docLinkPolicy: DocLinkPolicy = {
   format: props.format,
-  openDocLink: props.docLinks ? (href: string) => emit('open-doc-link', href) : undefined,
+  openDocLink: undefined,
+  openWikiLink: undefined,
 }
 watchEffect(() => {
   docLinkPolicy.format = props.format
   docLinkPolicy.openDocLink = props.docLinks
     ? (href: string) => emit('open-doc-link', href)
+    : undefined
+  docLinkPolicy.openWikiLink = props.docLinks
+    ? (title: string, blockId?: string) => emit('open-wiki-link', title, blockId)
     : undefined
   setDocLinkPolicy(docLinkPolicy)
 })

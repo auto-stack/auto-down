@@ -15,12 +15,16 @@
 //                  navigating; the raw href is passed through untouched
 //                  (path, query and #anchor) so the host resolves it against
 //                  the source file's directory.
+// - openWikiLink : when set, a wiki link click is handed to the app as
+//                  (title, blockId) — read-only navigation for AutoDown
+//                  documents. Without it the label stays inert.
 
 export type DocFormat = 'ad' | 'md'
 
 export type DocLinkPolicy = {
   format: DocFormat
   openDocLink?: (href: string) => void
+  openWikiLink?: (title: string, blockId?: string) => void
 }
 
 let policy: DocLinkPolicy | null = null
@@ -52,6 +56,11 @@ export function isExternalHref(href: string): boolean {
 /** Whether the active policy routes standard document links to the app. */
 export function hasDocLinkHandler(): boolean {
   return policy != null && policy.openDocLink != null
+}
+
+/** Hand a wiki link click to the app as (title, blockId). */
+export function openPolicyWikilink(title: string, blockId?: string): void {
+  policy?.openWikiLink?.(title, blockId)
 }
 
 /** Hand a standard link's raw href to the app; false = not intercepted. */

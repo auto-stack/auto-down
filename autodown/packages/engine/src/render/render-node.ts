@@ -15,7 +15,13 @@
 import { h, type VNode } from 'vue'
 import { resolvePanelRenderer, specForNode, type RevealBudget } from './panel-registry'
 import { openWikilink } from './wikilink-opener'
-import { hasDocLinkHandler, isExternalHref, openDocLink, wikilinksAreLinks } from './doc-link-policy'
+import {
+  hasDocLinkHandler,
+  isExternalHref,
+  openDocLink,
+  openPolicyWikilink,
+  wikilinksAreLinks,
+} from './doc-link-policy'
 import { renderKatexPreview } from './preview'
 // side effect only: block-widget-panels registers the family widgets' view
 // faces on the registry custom slot (plan 033 T5 renderCodeblockPanel's
@@ -184,6 +190,7 @@ function renderInlineNode(node: any, final: boolean | undefined, budget?: Reveal
           onClick: (ev: MouseEvent) => {
             ev.stopPropagation()
             openWikilink(title, blockId)
+            openPolicyWikilink(title, blockId)
           },
         },
         label,

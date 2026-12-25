@@ -69,3 +69,22 @@ export {
   type LosslessRichEditResult,
   type VersionedPatchApplyResult,
 } from './lossless-rich-patch'
+export {
+  clampUtf16Boundary,
+  utf8ByteToUtf16,
+  utf16ToUtf8Byte,
+  sourceRangeToUtf16,
+  utf16RangeToSource,
+  clampDirectionalRange,
+  findLiteralMatchesInSource,
+  computeSingleReplacePatch,
+  computeNonOverlappingReplaceAllPatches,
+  type SourceByteRange,
+  type Utf16Range,
+  type DirectionalOffsetRange,
+  type SourceMatch,
+  type FindMatchesResult,
+  type SourceReplacePatch,
+  type ReplaceAllPlan,
+  type SingleReplacePlan,
+} from './selection-map'

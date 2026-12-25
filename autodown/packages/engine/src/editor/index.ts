@@ -69,4 +69,11 @@ export {
   type SourceReplacePatch,
   type ReplaceAllPlan,
   type SingleReplacePlan,
+  ParseSession,
+  fastByteLength,
+  fastSourceVersion,
+  type ParseMode,
+  type ParseResult,
+  type ParseSessionStats,
+  type CancelHandle,
 } from './engine'

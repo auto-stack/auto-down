@@ -28,5 +28,5 @@ export type {
   ImageAssetResult,
 } from './render'
 export { AutoDownEditor, getBlockMap, BLOCK_ID_PREFIX } from './editor'
-export { insertTemplate, replaceSelection, focusBlock, moveBlock, setBlockAttrs, tableAddRow, tableDeleteRow, tableAddColumn, tableDeleteColumn, createEditorAdapter } from './editor'
-export type { BlockInfo, SlashItem } from './editor'
+export { insertTemplate, replaceSelection, focusBlock, moveBlock, setBlockAttrs, tableAddRow, tableDeleteRow, tableAddColumn, tableDeleteColumn, createEditorAdapter, ParseSession, fastByteLength, fastSourceVersion } from './editor'
+export type { BlockInfo, SlashItem, ParseMode, ParseResult, ParseSessionStats, CancelHandle } from './editor'

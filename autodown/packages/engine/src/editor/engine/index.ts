@@ -88,3 +88,12 @@ export {
   type ReplaceAllPlan,
   type SingleReplacePlan,
 } from './selection-map'
+export {
+  ParseSession,
+  fastByteLength,
+  fastSourceVersion,
+  type ParseMode,
+  type ParseResult,
+  type ParseSessionStats,
+  type CancelHandle,
+} from './parse-cache'

@@ -13,6 +13,9 @@ export {
   registerPanel,
   unregisterPanel,
   clearPanelRegistry,
+  setImageAssetPolicy,
+  currentImageAssetPolicy,
+  isRemoteImageUrl,
 } from './render'
 export type {
   MarkdownSegment,
@@ -21,6 +24,8 @@ export type {
   PanelRenderCtx,
   PanelRenderer,
   PanelSpec,
+  ImageAssetPolicy,
+  ImageAssetResult,
 } from './render'
 export { AutoDownEditor, getBlockMap, BLOCK_ID_PREFIX } from './editor'
 export { insertTemplate, replaceSelection, focusBlock, moveBlock, setBlockAttrs, tableAddRow, tableDeleteRow, tableAddColumn, tableDeleteColumn, createEditorAdapter } from './editor'

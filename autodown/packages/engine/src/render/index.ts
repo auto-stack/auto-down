@@ -3,6 +3,12 @@ export { default as MarkdownRender } from './MarkdownRender.vue'
 export { useStreamingDocument } from './useStreamingDocument'
 export { parseDocument } from './markdown-parser.generated'
 export {
+  setImageAssetPolicy,
+  currentImageAssetPolicy,
+  isRemoteImageUrl,
+} from './render-node'
+export type { ImageAssetPolicy, ImageAssetResult } from './render-node'
+export {
   enableKatex,
   enableMermaid,
   enableHighlight,

@@ -479,7 +479,59 @@ export function scanBracket(line: string, i: number, rowByte: number, blockIdx: 
     if (!startsWithAt(line, "(", j + 1)) {
         return -1;
     }
-    const k = findStrFrom(line, ")", j + 2);
+    let k: number = -1;
+    let di: number = j + 2;
+    let pdepth: number = 0;
+    let inAngle: boolean = false;
+    let inQuote: boolean = false;
+    while (di < n) {
+        const ch = line.charCodeAt(di);
+        if (ch == 92) {
+            di += 2;
+            continue;
+        }
+        if (inAngle) {
+            if (ch == 62) {
+                inAngle = false;
+            }
+            di += 1;
+            continue;
+        }
+        if (inQuote) {
+            if (ch == 34) {
+                inQuote = false;
+            }
+            di += 1;
+            continue;
+        }
+        if (ch == 60) {
+            if (di == j + 2) {
+                inAngle = true;
+                di += 1;
+                continue;
+            }
+        }
+        if (ch == 34) {
+            inQuote = true;
+            di += 1;
+            continue;
+        }
+        if (ch == 40) {
+            pdepth += 1;
+            di += 1;
+            continue;
+        }
+        if (ch == 41) {
+            if (pdepth == 0) {
+                k = di;
+                break;
+            }
+            pdepth -= 1;
+            di += 1;
+            continue;
+        }
+        di += 1;
+    }
     if (k == -1) {
         return -1;
     }
@@ -487,8 +539,20 @@ export function scanBracket(line: string, i: number, rowByte: number, blockIdx: 
     const ltIn = trimStartStr(inner);
     let leadIn: number = Number(inner.length);
     leadIn = leadIn - Number(ltIn.length);
-    const href = hrefPart(ltIn);
-    const ts = atByte(line, rowByte, j + 2 + leadIn);
+    let href: string = "";
+    let hrefOff: number = leadIn;
+    if (startsWithAt(ltIn, "<", 0)) {
+        const gt = findStr(ltIn, ">");
+        if (gt != -1) {
+            href = ltIn.slice(1, gt);
+            hrefOff = leadIn + 1;
+        } else {
+            href = hrefPart(ltIn);
+        }
+    } else {
+        href = hrefPart(ltIn);
+    }
+    const ts = atByte(line, rowByte, j + 2 + hrefOff);
     const te = ts + byteLengthOf(href);
     const kind = linkKindOf(isImage);
     pushSeg(segs, kind, atByte(line, rowByte, i), atByte(line, rowByte, k + 1), ts, te, href, blockIdx);

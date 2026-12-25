@@ -129,8 +129,8 @@ export function hardbreakNode(): WNode {
     return new WNode("hardbreak", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 }
 
-export function imageNode(src: string, alt: string): WNode {
-    return new WNode("image", null, null, null, null, false, null, null, null, null, null, null, null, null, null, null, null, null, src, alt, null);
+export function imageNode(src: string, alt: string, title: string | null = null): WNode {
+    return new WNode("image", null, null, null, null, false, null, null, null, null, null, null, null, null, null, null, title, null, src, alt, null);
 }
 
 export function linkNode(href: string, title: string | null, textContent: string, children: WNode[], loading: boolean): WNode {
@@ -2164,7 +2164,14 @@ export function parseInlineLine(line: string, isFinal: boolean): WNode[] {
                         nodes.push(textNode(buf));
                         buf = "";
                     }
-                    nodes.push(imageNode(img.href, img.text));
+                    let imgTitle: string | null = null;
+                    if (img.title != null) {
+                        const itRaw = img.title ?? "";
+                        if (itRaw != "") {
+                            imgTitle = itRaw;
+                        }
+                    }
+                    nodes.push(imageNode(img.href, img.text, imgTitle));
                     i = img.next;
                     continue;
                 }
@@ -3017,7 +3024,29 @@ export function isBareDomain(s: string): boolean {
 }
 
 export function scanLink(line: string, i: number, isFinal: boolean, seenCode: boolean): LinkScan | null {
-    let close = findStrFrom(line, "]", i);
+    const n: number = Number(line.length);
+    let close: number = -1;
+    let bi: number = i + 1;
+    let bdepth: number = 1;
+    while (bi < n) {
+        const ch = line.charCodeAt(bi);
+        if (ch == 92) {
+            bi += 2;
+            continue;
+        }
+        if (ch == 91) {
+            bdepth += 1;
+        } else {
+            if (ch == 93) {
+                bdepth -= 1;
+                if (bdepth == 0) {
+                    close = bi;
+                    break;
+                }
+            }
+        }
+        bi += 1;
+    }
     if (close == -1) {
         return null;
     }
@@ -3026,12 +3055,60 @@ export function scanLink(line: string, i: number, isFinal: boolean, seenCode: bo
     if (!startsWithAt(line, "(", after)) {
         return null;
     }
-    let end = findStrFrom(line, ")", after);
+    let end: number = -1;
+    let di: number = after + 1;
+    let pdepth: number = 0;
+    let inAngle: boolean = false;
+    let inQuote: boolean = false;
+    while (di < n) {
+        const ch = line.charCodeAt(di);
+        if (ch == 92) {
+            di += 2;
+            continue;
+        }
+        if (inAngle) {
+            if (ch == 62) {
+                inAngle = false;
+            }
+            di += 1;
+            continue;
+        }
+        if (inQuote) {
+            if (ch == 34) {
+                inQuote = false;
+            }
+            di += 1;
+            continue;
+        }
+        if (ch == 60) {
+            if (di == after + 1) {
+                inAngle = true;
+                di += 1;
+                continue;
+            }
+        }
+        if (ch == 34) {
+            inQuote = true;
+            di += 1;
+            continue;
+        }
+        if (ch == 40) {
+            pdepth += 1;
+            di += 1;
+            continue;
+        }
+        if (ch == 41) {
+            if (pdepth == 0) {
+                end = di;
+                break;
+            }
+            pdepth -= 1;
+            di += 1;
+            continue;
+        }
+        di += 1;
+    }
     if (end == -1) {
-        
-
-
-
         const frag = line.slice(after + 1);
         if (isHttpUrl(frag)) {
             let urlHref = stripTrailingUrlPunct(frag);
@@ -3050,19 +3127,33 @@ export function scanLink(line: string, i: number, isFinal: boolean, seenCode: bo
     let inner = line.slice(after + 1, end);
     let href = inner;
     let title: string | null = null;
-    const sp = findStr(inner, " \"");
-    if (sp != -1) {
-        href = inner.slice(0, sp);
-        const titlePart = inner.slice(sp + 2);
-        if (endsWithTokSeq(titlePart, "\"")) {
-            title = titlePart.slice(0, Number(titlePart.length) - 1);
+    let parsedTitle: boolean = false;
+    if (startsWithStr(inner, "<")) {
+        const gt = findStr(inner, ">");
+        if (gt != -1) {
+            href = inner.slice(1, gt);
+            const rest = inner.slice(gt + 1).trim();
+            if (startsWithStr(rest, "\"")) {
+                if (endsWithTokSeq(rest, "\"")) {
+                    if (Number(rest.length) >= 2) {
+                        title = rest.slice(1, Number(rest.length) - 1);
+                        parsedTitle = true;
+                    }
+                }
+            }
         }
     } else {
-        
-
-
-
-
+        const sp = findStr(inner, " \"");
+        if (sp != -1) {
+            href = inner.slice(0, sp);
+            const titlePart = inner.slice(sp + 2);
+            if (endsWithTokSeq(titlePart, "\"")) {
+                title = titlePart.slice(0, Number(titlePart.length) - 1);
+                parsedTitle = true;
+            }
+        }
+    }
+    if (!parsedTitle) {
         let lineTail: boolean = end + 1 >= Number(line.length);
         if (!lineTail) {
             if (!seenCode) {

@@ -512,30 +512,78 @@ fn scanBracket(line: &str, i: i64, rowByte: i64, blockIdx: i64, segs: &mut Vec<S
     if !(startsWithAt(line, "(", j + 1)) {
         return -1;
     }
-    let k = findStrFrom(line, ")", j + 2);
+    let line_chars: Vec<char> = line.chars().collect();
+    let mut k: i64 = -1;
+    let mut di: i64 = j + 2;
+    let mut pdepth: i64 = 0;
+    let mut inAngle = false;
+    let mut inQuote = false;
+    while di < n {
+        let ch = line_chars[di as usize] as i64;
+        if ch == 92 {
+            di += 2;
+            continue;
+        }
+        if inAngle {
+            if ch == 62 {
+                inAngle = false;
+            }
+            di += 1;
+            continue;
+        }
+        if inQuote {
+            if ch == 34 {
+                inQuote = false;
+            }
+            di += 1;
+            continue;
+        }
+        if ch == 60 && di == j + 2 {
+            inAngle = true;
+            di += 1;
+            continue;
+        }
+        if ch == 34 {
+            inQuote = true;
+            di += 1;
+            continue;
+        }
+        if ch == 40 {
+            pdepth += 1;
+            di += 1;
+            continue;
+        }
+        if ch == 41 {
+            if pdepth == 0 {
+                k = di;
+                break;
+            }
+            pdepth -= 1;
+            di += 1;
+            continue;
+        }
+        di += 1;
+    }
     if k == -1 {
         return -1;
     }
-    let inner = {
-        let __a2r_s = &(line);
-        let __a2r_a = (j + 2) as usize;
-        let __a2r_b = (k) as usize;
-        let __a2r_n = __a2r_s.chars().count();
-        assert!(
-            __a2r_a <= __a2r_b && __a2r_b <= __a2r_n,
-            "auto str slice out of range"
-        );
-        __a2r_s
-            .chars()
-            .skip(__a2r_a)
-            .take(__a2r_b - __a2r_a)
-            .collect::<String>()
-    };
+    let inner: String = line_chars[(j + 2) as usize..k as usize].iter().collect();
     let ltIn = trimStartStr(inner.as_str());
     let mut leadIn: i64 = (inner.chars().count() as i64);
     leadIn = leadIn - (ltIn.chars().count() as i64);
-    let href = hrefPart(ltIn.as_str());
-    let ts = atByte(line, rowByte, j + 2 + leadIn);
+    let mut hrefOff: i64 = leadIn;
+    let href = if startsWithAt(ltIn.as_str(), "<", 0) {
+        let gt = findStr(ltIn.as_str(), ">");
+        if gt != -1 {
+            hrefOff = leadIn + 1;
+            ltIn.chars().skip(1).take((gt - 1) as usize).collect::<String>()
+        } else {
+            hrefPart(ltIn.as_str())
+        }
+    } else {
+        hrefPart(ltIn.as_str())
+    };
+    let ts = atByte(line, rowByte, j + 2 + hrefOff);
     let te = ts + byteLengthOf(href.as_str());
     let kind = linkKindOf(isImage);
     pushSeg(

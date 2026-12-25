@@ -454,7 +454,7 @@ fn hardbreakNode() -> WNode {
     };
 }
 
-fn imageNode(src: &str, alt: &str) -> WNode {
+fn imageNode(src: &str, alt: &str, title: Option<String>) -> WNode {
     return WNode {
         r#type: "image".to_string(),
         content: None,
@@ -472,7 +472,7 @@ fn imageNode(src: &str, alt: &str) -> WNode {
         isHeader: None,
         align: None,
         href: None,
-        title: None,
+        title: title,
         text: None,
         src: Some(src.to_string()),
         alt: Some(alt.to_string()),
@@ -2885,7 +2885,8 @@ fn parseInlineLine(line: &str, isFinal: bool) -> Vec<WNode> {
                         nodes.push(textNode(buf.as_str()));
                         buf = "".to_string();
                     }
-                    nodes.push(imageNode(img.href.as_str(), img.text.as_str()));
+                    let imgTitle: Option<String> = img.title.filter(|t| !t.is_empty());
+                    nodes.push(imageNode(img.href.as_str(), img.text.as_str(), imgTitle));
                     i = img.next;
                     continue;
                 }
@@ -3825,86 +3826,158 @@ fn isBareDomain(s: &str) -> bool {
 }
 
 fn scanLink(line: &str, i: i64, isFinal: bool, seenCode: bool) -> Option<LinkScan> {
-    let mut close = findStrFrom(line, "]", i);
+    let chars: Vec<char> = line.chars().collect();
+    let n = chars.len() as i64;
+    let mut close: i64 = -1;
+    let mut bi: i64 = i + 1;
+    let mut bdepth: i64 = 1;
+    while bi < n {
+        let ch = chars[bi as usize] as i64;
+        if ch == 92 {
+            bi += 2;
+            continue;
+        }
+        if ch == 91 {
+            bdepth += 1;
+        } else if ch == 93 {
+            bdepth -= 1;
+            if bdepth == 0 {
+                close = bi;
+                break;
+            }
+        }
+        bi += 1;
+    }
     if close == -1 {
         return None;
     }
-    let text = line
-        .chars()
-        .take((close) as usize)
-        .skip((i + 1) as usize)
-        .collect::<String>();
-    let mut after: i64 = close + 1;
+    let text: String = chars[(i + 1) as usize..close as usize].iter().collect();
+    let after: i64 = close + 1;
     if !(startsWithAt(line, "(", after)) {
         return None;
     }
-    let mut end = findStrFrom(line, ")", after);
+    let mut end: i64 = -1;
+    let mut di: i64 = after + 1;
+    let mut pdepth: i64 = 0;
+    let mut inAngle = false;
+    let mut inQuote = false;
+    while di < n {
+        let ch = chars[di as usize] as i64;
+        if ch == 92 {
+            di += 2;
+            continue;
+        }
+        if inAngle {
+            if ch == 62 {
+                inAngle = false;
+            }
+            di += 1;
+            continue;
+        }
+        if inQuote {
+            if ch == 34 {
+                inQuote = false;
+            }
+            di += 1;
+            continue;
+        }
+        if ch == 60 && di == after + 1 {
+            inAngle = true;
+            di += 1;
+            continue;
+        }
+        if ch == 34 {
+            inQuote = true;
+            di += 1;
+            continue;
+        }
+        if ch == 40 {
+            pdepth += 1;
+            di += 1;
+            continue;
+        }
+        if ch == 41 {
+            if pdepth == 0 {
+                end = di;
+                break;
+            }
+            pdepth -= 1;
+            di += 1;
+            continue;
+        }
+        di += 1;
+    }
     if end == -1 {
-        let frag = line.chars().skip((after + 1) as usize).collect::<String>();
+        let frag: String = chars[(after + 1) as usize..].iter().collect();
         if isHttpUrl(frag.as_str()) {
-            let mut urlHref = stripTrailingUrlPunct(frag.as_str());
-            let mut tailText = frag
+            let urlHref = stripTrailingUrlPunct(frag.as_str());
+            let tailText = frag
                 .chars()
-                .skip((urlHref.chars().count() as i64) as usize)
+                .skip(urlHref.chars().count())
                 .collect::<String>();
             let mut urlTitle: Option<String> = Some("".to_string());
             if seenCode {
                 urlTitle = None;
             }
             return Some(LinkScan {
-                next: (line.chars().count() as i64),
-                text: text.to_string(),
-                href: urlHref.to_string(),
+                next: n,
+                text,
+                href: urlHref,
                 loading: true,
                 title: urlTitle,
-                tail: tailText.to_string(),
+                tail: tailText,
             });
         }
         if isBareDomain(frag.as_str()) {
             return Some(LinkScan {
-                next: (line.chars().count() as i64),
-                text: text.to_string(),
-                href: format!("{}{}", "http://", frag).to_string(),
+                next: n,
+                text,
+                href: format!("http://{frag}"),
                 loading: true,
                 title: None,
                 tail: "".to_string(),
             });
         }
         return Some(LinkScan {
-            next: (line.chars().count() as i64),
-            text: text.to_string(),
+            next: n,
+            text,
             href: "".to_string(),
             loading: true,
             title: None,
             tail: "".to_string(),
         });
     }
-    let mut inner = line
-        .chars()
-        .take((end) as usize)
-        .skip((after + 1) as usize)
-        .collect::<String>();
+    let inner: String = chars[(after + 1) as usize..end as usize].iter().collect();
     let mut href = inner.clone();
     let mut title: Option<String> = None;
-    let sp = findStr(inner.as_str(), " \"");
-    if sp != -1 {
-        href = inner
-            .chars()
-            .take((sp) as usize)
-            .skip((0) as usize)
-            .collect::<String>();
-        let titlePart = inner.chars().skip((sp + 2) as usize).collect::<String>();
-        if endsWithTokSeq(titlePart.as_str(), "\"") {
-            title = Some(
-                titlePart
-                    .chars()
-                    .take(((titlePart.chars().count() as i64) - 1) as usize)
-                    .skip((0) as usize)
-                    .collect::<String>(),
-            );
+    let mut parsedTitle = false;
+    if startsWithStr(inner.as_str(), "<") {
+        let gt = findStr(inner.as_str(), ">");
+        if gt != -1 {
+            let ic: Vec<char> = inner.chars().collect();
+            href = ic[1..gt as usize].iter().collect();
+            let rest: String = ic[(gt + 1) as usize..].iter().collect::<String>().trim().to_string();
+            if startsWithStr(rest.as_str(), "\"") && endsWithTokSeq(rest.as_str(), "\"") && rest.chars().count() >= 2 {
+                let rc: Vec<char> = rest.chars().collect();
+                title = Some(rc[1..rc.len() - 1].iter().collect());
+                parsedTitle = true;
+            }
         }
     } else {
-        let mut lineTail: bool = end + 1 >= (line.chars().count() as i64);
+        let sp = findStr(inner.as_str(), " \"");
+        if sp != -1 {
+            let ic: Vec<char> = inner.chars().collect();
+            href = ic[0..sp as usize].iter().collect();
+            let titlePart: String = ic[(sp + 2) as usize..].iter().collect();
+            if endsWithTokSeq(titlePart.as_str(), "\"") {
+                let tc: Vec<char> = titlePart.chars().collect();
+                title = Some(tc[0..tc.len() - 1].iter().collect());
+                parsedTitle = true;
+            }
+        }
+    }
+    if !parsedTitle {
+        let lineTail: bool = end + 1 >= n;
         if !(lineTail) {
             if !(seenCode) {
                 title = Some("".to_string());
@@ -3914,10 +3987,10 @@ fn scanLink(line: &str, i: i64, isFinal: bool, seenCode: bool) -> Option<LinkSca
 
     return Some(LinkScan {
         next: end + 1,
-        text: text.to_string(),
-        href: href.to_string(),
+        text,
+        href,
         loading: false,
-        title: title,
+        title,
         tail: "".to_string(),
     });
 }

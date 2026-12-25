@@ -152,8 +152,8 @@ fn hardbreakNode() WNode {
     return WNode("hardbreak", None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None)
 }
 
-fn imageNode(src str, alt str) WNode {
-    return WNode("image", None, None, None, None, Some(false), None, None, None, None, None, None, None, None, None, None, None, None, Some(src), Some(alt), None)
+fn imageNode(src str, alt str, title str?) WNode {
+    return WNode("image", None, None, None, None, Some(false), None, None, None, None, None, None, None, None, None, None, title, None, Some(src), Some(alt), None)
 }
 
 fn linkNode(href str, title str?, textContent str, children List<WNode>, loading bool) WNode {
@@ -1911,7 +1911,14 @@ fn parseInlineLine(line str, isFinal bool) List<WNode> {
                         nodes.push(textNode(buf))
                         buf = ""
                     }
-                    nodes.push(imageNode(img.href, img.text))
+                    var imgTitle str? = None
+                    if img.title != None {
+                        let itRaw = img.title ?? ""
+                        if itRaw != "" {
+                            imgTitle = Some(itRaw)
+                        }
+                    }
+                    nodes.push(imageNode(img.href, img.text, imgTitle))
                     i = img.next
                     continue
                 }
@@ -2617,14 +2624,89 @@ fn isBareDomain(s str) bool {
 // Starting at i where line[i] == "[": parse [text](href "title").
 // Returns LinkScan or None. Once "(" follows the closing "]", an unclosed
 // link renders as a loading link (streaming and final alike, matching the
-// reference).
+// reference). Supports escaped `\]` in label, `<...>` destinations (spaces
+// and parens allowed), and balanced `(...)` in unbracketed destinations.
 fn scanLink(line str, i int, isFinal bool, seenCode bool) LinkScan? {
-    var close = findStrFrom(line, "]", i)
+    let n int = line.length.to(int)
+    var close int = -1
+    var bi int = i + 1
+    var bdepth int = 1
+    while bi < n {
+        let ch = line.char_at(bi)
+        if ch == 92 {
+            bi += 2
+            continue
+        }
+        if ch == 91 {
+            bdepth += 1
+        } else {
+            if ch == 93 {
+                bdepth -= 1
+                if bdepth == 0 {
+                    close = bi
+                    break
+                }
+            }
+        }
+        bi += 1
+    }
     if close == -1 { return None }
     let text = line.slice(i + 1, close)
     var after = close + 1
     if !startsWithAt(line, "(", after) { return None }
-    var end = findStrFrom(line, ")", after)
+    var end int = -1
+    var di int = after + 1
+    var pdepth int = 0
+    var inAngle bool = false
+    var inQuote bool = false
+    while di < n {
+        let ch = line.char_at(di)
+        if ch == 92 {
+            di += 2
+            continue
+        }
+        if inAngle {
+            if ch == 62 {
+                inAngle = false
+            }
+            di += 1
+            continue
+        }
+        if inQuote {
+            if ch == 34 {
+                inQuote = false
+            }
+            di += 1
+            continue
+        }
+        if ch == 60 {
+            if di == after + 1 {
+                inAngle = true
+                di += 1
+                continue
+            }
+        }
+        if ch == 34 {
+            inQuote = true
+            di += 1
+            continue
+        }
+        if ch == 40 {
+            pdepth += 1
+            di += 1
+            continue
+        }
+        if ch == 41 {
+            if pdepth == 0 {
+                end = di
+                break
+            }
+            pdepth -= 1
+            di += 1
+            continue
+        }
+        di += 1
+    }
     if end == -1 {
         // loading link: "[text](href-without-close" -- url-like prefixes keep
         // their href (trailing punctuation is excluded from the url and
@@ -2647,14 +2729,33 @@ fn scanLink(line str, i int, isFinal bool, seenCode bool) LinkScan? {
     var inner = line.slice(after + 1, end)
     var href = inner
     var title str? = None
-    let sp = findStr(inner, " \"")
-    if sp != -1 {
-        href = inner.slice(0, sp)
-        let titlePart = inner.slice(sp + 2)
-        if endsWithTokSeq(titlePart, "\"") {
-            title = Some(titlePart.slice(0, titlePart.length.to(int) - 1))
+    var parsedTitle bool = false
+    if startsWithStr(inner, "<") {
+        let gt = findStr(inner, ">")
+        if gt != -1 {
+            href = inner.slice(1, gt)
+            let rest = inner.slice(gt + 1).trim()
+            if startsWithStr(rest, "\"") {
+                if endsWithTokSeq(rest, "\"") {
+                    if rest.length.to(int) >= 2 {
+                        title = Some(rest.slice(1, rest.length.to(int) - 1))
+                        parsedTitle = true
+                    }
+                }
+            }
         }
     } else {
+        let sp = findStr(inner, " \"")
+        if sp != -1 {
+            href = inner.slice(0, sp)
+            let titlePart = inner.slice(sp + 2)
+            if endsWithTokSeq(titlePart, "\"") {
+                title = Some(titlePart.slice(0, titlePart.length.to(int) - 1))
+                parsedTitle = true
+            }
+        }
+    }
+    if !parsedTitle {
         // reference quirks around a missing title: title:"" normally, but
         // title:null when the link ends the line OR an inline code span
         // appeared earlier on the line (the code span alters the token attrs

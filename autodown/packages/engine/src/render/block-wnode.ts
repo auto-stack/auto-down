@@ -238,9 +238,8 @@ function leaves(spans: InlineSpan[]): WNode[] {
       continue
     }
     if (hasMark(s.marks, Mark.Image)) {
-      const img = imageNode(attrGetStr(s.attrs, 'src', ''), s.text)
       const title = attrGetStr(s.attrs, 'title', '')
-      if (title.length > 0) img.title = title
+      const img = imageNode(attrGetStr(s.attrs, 'src', ''), s.text, title.length > 0 ? title : null)
       if (hasMark(s.marks, Mark.Link)) {
         const href = attrGetStr(s.attrs, 'href', '')
         out.push(linkNode(href, null, s.text, [img], false))

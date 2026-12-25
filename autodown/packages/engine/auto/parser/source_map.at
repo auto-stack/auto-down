@@ -428,14 +428,74 @@ fn scanBracket(line str, i int, rowByte int, blockIdx int, mut segs List<SrcSegm
     }
     if j >= n { return -1 }
     if !startsWithAt(line, "(", j + 1) { return -1 }
-    let k = findStrFrom(line, ")", j + 2)
+    var k int = -1
+    var di int = j + 2
+    var pdepth int = 0
+    var inAngle bool = false
+    var inQuote bool = false
+    while di < n {
+        let ch = line.char_at(di)
+        if ch == 92 {
+            di += 2
+            continue
+        }
+        if inAngle {
+            if ch == 62 { inAngle = false }
+            di += 1
+            continue
+        }
+        if inQuote {
+            if ch == 34 { inQuote = false }
+            di += 1
+            continue
+        }
+        if ch == 60 {
+            if di == j + 2 {
+                inAngle = true
+                di += 1
+                continue
+            }
+        }
+        if ch == 34 {
+            inQuote = true
+            di += 1
+            continue
+        }
+        if ch == 40 {
+            pdepth += 1
+            di += 1
+            continue
+        }
+        if ch == 41 {
+            if pdepth == 0 {
+                k = di
+                break
+            }
+            pdepth -= 1
+            di += 1
+            continue
+        }
+        di += 1
+    }
     if k == -1 { return -1 }
     let inner = line.slice(j + 2, k)
     let ltIn = trimStartStr(inner)
     var leadIn int = inner.length.to(int)
     leadIn = leadIn - ltIn.length.to(int)
-    let href = hrefPart(ltIn)
-    let ts = atByte(line, rowByte, j + 2 + leadIn)
+    var href str = ""
+    var hrefOff int = leadIn
+    if startsWithAt(ltIn, "<", 0) {
+        let gt = findStr(ltIn, ">")
+        if gt != -1 {
+            href = ltIn.slice(1, gt)
+            hrefOff = leadIn + 1
+        } else {
+            href = hrefPart(ltIn)
+        }
+    } else {
+        href = hrefPart(ltIn)
+    }
+    let ts = atByte(line, rowByte, j + 2 + hrefOff)
     let te = ts + byteLengthOf(href)
     let kind = linkKindOf(isImage)
     pushSeg(segs, kind, atByte(line, rowByte, i), atByte(line, rowByte, k + 1), ts, te, href, blockIdx)

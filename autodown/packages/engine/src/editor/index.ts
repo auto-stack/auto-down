@@ -34,4 +34,8 @@ export {
   type QueryResultItem,
   type QueryResultEnvelope,
   type EmbeddedBlock,
+  computeSourceEnter,
+  applySourceEnter,
+  isInsideFencedCodeBlock,
+  type SourceEnterEdit,
 } from './engine'

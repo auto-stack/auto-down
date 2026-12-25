@@ -47,3 +47,9 @@ export {
   enterInQuote,
   exitQuote,
 } from './list-commands'
+export {
+  computeSourceEnter,
+  applySourceEnter,
+  isInsideFencedCodeBlock,
+  type SourceEnterEdit,
+} from './source-list-continue'

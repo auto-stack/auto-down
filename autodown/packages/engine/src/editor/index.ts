@@ -76,4 +76,13 @@ export {
   type ParseResult,
   type ParseSessionStats,
   type CancelHandle,
+  extractDocumentOutline,
+  resolveAnchorTargets,
+  type OutlineFormat,
+  type OutlineHeading,
+  type OutlineBlockAnchor,
+  type DocumentOutline,
+  type AnchorCandidate,
+  type AnchorResolutionStatus,
+  type AnchorResolution,
 } from './engine'

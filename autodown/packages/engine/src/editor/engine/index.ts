@@ -97,3 +97,14 @@ export {
   type ParseSessionStats,
   type CancelHandle,
 } from './parse-cache'
+export {
+  extractDocumentOutline,
+  resolveAnchorTargets,
+  type OutlineFormat,
+  type OutlineHeading,
+  type OutlineBlockAnchor,
+  type DocumentOutline,
+  type AnchorCandidate,
+  type AnchorResolutionStatus,
+  type AnchorResolution,
+} from './outline'

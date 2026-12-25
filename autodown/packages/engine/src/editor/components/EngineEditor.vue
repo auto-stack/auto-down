@@ -6,133 +6,552 @@
     :data-accent="accentAttr"
   >
     <div ref="wrapper" class="autodown-editor-content-wrapper">
-      <!-- PLAN-052: Lossless source-range rich editing surface (never calls serialize() to overwrite source) -->
+      <!-- PLAN-052 + PLAN-059: Lossless Feishu/Notion block-based rich editing surface (never calls serialize()) -->
       <div
         v-if="props.losslessMode"
+        ref="losslessRoot"
         class="autodown-editor-content autodown-lossless-editor"
         data-lossless-editor="true"
         :data-doc-version="losslessModel.version"
         :data-doc-format="losslessModel.format"
         tabindex="-1"
         @keydown="onLosslessKeydown"
+        @click="onLosslessCanvasClick"
       >
         <div v-if="!losslessModel.locatable" class="autodown-lossless-unlocatable">
           当前文档无法唯一定位原文范围，请切回源码编辑。
         </div>
         <template v-else>
-          <template v-for="blk in losslessModel.blocks" :key="blk.id">
-            <component
-              :is="'h' + blk.headingLevel"
-              v-if="blk.kind === 'heading'"
-              class="autodown-lossless-heading"
-              :data-block-id="blk.id"
-              :data-line="blk.line"
-              :data-byte-start="blk.byteStart"
-              :data-byte-end="blk.byteEnd"
+          <!-- PLAN-059: Selection Bubble Menu -->
+          <div
+            v-if="losslessBubble.visible && canLosslessEdit"
+            class="autodown-bubble-menu autodown-lossless-bubble"
+            :style="{ top: losslessBubble.top + 'px', left: losslessBubble.left + 'px' }"
+            data-lossless-bubble="true"
+            @mousedown.prevent
+            @click.stop
+          >
+            <button type="button" class="autodown-bubble-btn" title="加粗 (Ctrl+B)" data-bubble-mark="bold" @click="applyBubbleMark('bold')"><strong>B</strong></button>
+            <button type="button" class="autodown-bubble-btn" title="斜体 (Ctrl+I)" data-bubble-mark="italic" @click="applyBubbleMark('italic')"><em>I</em></button>
+            <button type="button" class="autodown-bubble-btn" title="删除线" data-bubble-mark="strike" @click="applyBubbleMark('strike')"><s>S</s></button>
+            <button type="button" class="autodown-bubble-btn" title="行内代码" data-bubble-mark="code" @click="applyBubbleMark('code')">&lt;/&gt;</button>
+            <button type="button" class="autodown-bubble-btn" title="高亮 (==)" data-bubble-mark="highlight" @click="applyBubbleMark('highlight')">H</button>
+            <button type="button" class="autodown-bubble-btn" title="链接 (Ctrl+K)" data-bubble-mark="link" @click="openBubbleLinkInput">🔗</button>
+            <form
+              v-if="losslessBubble.linkMode"
+              class="autodown-bubble-link-form"
+              @submit.prevent="confirmBubbleLink"
+              @mousedown.stop
             >
-              <span class="autodown-lossless-heading-marker" contenteditable="false">{{ '#'.repeat(blk.headingLevel) }}</span>
-              <template v-for="(part, pidx) in blk.parts" :key="pidx">
-                <span
-                  v-if="part.type === 'editable'"
-                  :ref="(el) => syncLosslessSpanEl(el, part.span)"
-                  class="autodown-lossless-span"
-                  :contenteditable="props.canEdit !== false && !props.streaming"
-                  :data-span-id="part.span.id"
-                  data-block-kind="heading"
-                  :data-line="part.span.line"
-                  :data-byte-start="part.span.byteStart"
-                  :data-byte-end="part.span.byteEnd"
-                  spellcheck="false"
-                  @compositionstart="onSpanCompStart(part.span)"
-                  @compositionend="onSpanCompEnd(part.span, $event)"
-                  @beforeinput="onSpanBeforeInput(part.span, $event)"
-                  @input="onSpanInput(part.span, $event)"
-                  @keydown="onSpanKeydown(part.span, $event)"
-                  @paste="onSpanPaste(part.span, $event)"
-                />
-                <span
-                  v-else
-                  class="autodown-protected-inline"
-                  contenteditable="false"
-                  tabindex="0"
-                  :data-protected-id="part.seg.id"
-                  :data-protected-kind="part.seg.kind"
-                  :data-line="part.seg.line"
-                  :data-byte-start="part.seg.byteStart"
-                  :data-byte-end="part.seg.byteEnd"
-                  @keydown="onProtectedKeydown(part.seg, $event)"
-                  @paste="onProtectedPaste(part.seg, $event)"
-                  @beforeinput="onProtectedBeforeInput(part.seg, $event)"
-                  @click="onProtectedClick(part.seg, $event)"
-                >🔒 {{ part.seg.raw }}</span>
-              </template>
-            </component>
-            <p
-              v-else-if="blk.kind === 'paragraph'"
-              class="autodown-lossless-paragraph"
-              :data-block-id="blk.id"
-              :data-line="blk.line"
-              :data-byte-start="blk.byteStart"
-              :data-byte-end="blk.byteEnd"
-            >
-              <template v-for="(part, pidx) in blk.parts" :key="pidx">
-                <span
-                  v-if="part.type === 'editable'"
-                  :ref="(el) => syncLosslessSpanEl(el, part.span)"
-                  class="autodown-lossless-span"
-                  :class="{ 'is-empty-placeholder': part.span.isEmptyDocPlaceholder }"
-                  :contenteditable="props.canEdit !== false && !props.streaming"
-                  :data-span-id="part.span.id"
-                  data-block-kind="paragraph"
-                  :data-line="part.span.line"
-                  :data-byte-start="part.span.byteStart"
-                  :data-byte-end="part.span.byteEnd"
-                  :data-placeholder="part.span.isEmptyDocPlaceholder ? (props.placeholder || '开始输入正文…') : undefined"
-                  spellcheck="false"
-                  @compositionstart="onSpanCompStart(part.span)"
-                  @compositionend="onSpanCompEnd(part.span, $event)"
-                  @beforeinput="onSpanBeforeInput(part.span, $event)"
-                  @input="onSpanInput(part.span, $event)"
-                  @keydown="onSpanKeydown(part.span, $event)"
-                  @paste="onSpanPaste(part.span, $event)"
-                />
-                <span
-                  v-else
-                  class="autodown-protected-inline"
-                  contenteditable="false"
-                  tabindex="0"
-                  :data-protected-id="part.seg.id"
-                  :data-protected-kind="part.seg.kind"
-                  :data-line="part.seg.line"
-                  :data-byte-start="part.seg.byteStart"
-                  :data-byte-end="part.seg.byteEnd"
-                  @keydown="onProtectedKeydown(part.seg, $event)"
-                  @paste="onProtectedPaste(part.seg, $event)"
-                  @beforeinput="onProtectedBeforeInput(part.seg, $event)"
-                  @click="onProtectedClick(part.seg, $event)"
-                >🔒 {{ part.seg.raw }}</span>
-              </template>
-            </p>
+              <input
+                ref="bubbleLinkInputEl"
+                v-model="losslessBubble.linkHref"
+                type="text"
+                class="autodown-bubble-link-input"
+                placeholder="https://..."
+                @keydown.escape.stop="losslessBubble.linkMode = false"
+              />
+              <button type="submit" class="autodown-bubble-link-ok">确定</button>
+            </form>
+          </div>
+
+          <!-- PLAN-059: Block rows with Feishu/Notion left gutter (+ / ⋮⋮), drag reorder & rich interactive cards -->
+          <div
+            v-for="blk in losslessModel.blocks"
+            :key="blk.id"
+            class="autodown-block-row"
+            :class="{
+              'is-dragging': dragState.sourceBlockId === blk.id,
+              'is-menu-open': blockMenuState.visible && blockMenuState.blockId === blk.id,
+              'is-protected-row': blk.kind === 'protected',
+            }"
+            :data-block-id="blk.id"
+            :data-block-kind="blk.kind"
+            :data-line="blk.line"
+            :data-byte-start="blk.byteStart"
+            :data-byte-end="blk.byteEnd"
+            @dragover="onBlockDragOver(blk, $event)"
+            @dragleave="onBlockDragLeave(blk)"
+            @drop="onBlockDrop(blk, $event)"
+          >
             <div
-              v-else-if="blk.protectedSeg"
-              class="autodown-protected-block"
-              tabindex="0"
-              :data-block-id="blk.id"
-              :data-protected-id="blk.protectedSeg.id"
-              :data-protected-kind="blk.protectedSeg.kind"
-              :data-line="blk.line"
-              :data-byte-start="blk.byteStart"
-              :data-byte-end="blk.byteEnd"
-              @keydown="onProtectedKeydown(blk.protectedSeg, $event)"
-              @paste="onProtectedPaste(blk.protectedSeg, $event)"
-              @beforeinput="onProtectedBeforeInput(blk.protectedSeg, $event)"
-            >
-              <div class="autodown-protected-block-header">
-                <span class="autodown-protected-badge">🔒 只读保护 · {{ blk.protectedSeg.label }}</span>
-              </div>
-              <pre class="autodown-protected-pre">{{ blk.protectedSeg.raw }}</pre>
+              v-if="dragState.targetBlockId === blk.id && dragState.position === 'before'"
+              class="autodown-drop-indicator is-top"
+            />
+
+            <!-- Left Gutter (+ insert & ⋮⋮ drag / block menu) -->
+            <div v-if="canLosslessEdit" class="autodown-block-gutter" contenteditable="false">
+              <button
+                type="button"
+                class="autodown-gutter-btn autodown-gutter-plus"
+                title="在下方插入块 (/)"
+                data-gutter-plus="true"
+                @click.stop="openSlashMenuForBlock(blk, $event)"
+              >+</button>
+              <button
+                v-if="blk.kind !== 'protected'"
+                type="button"
+                class="autodown-gutter-btn autodown-gutter-drag"
+                title="拖拽排序 / 点击打开块菜单"
+                data-gutter-drag="true"
+                draggable="true"
+                @dragstart="onBlockDragStart(blk, $event)"
+                @dragend="onBlockDragEnd"
+                @click.stop="toggleBlockMenu(blk, $event)"
+              >⋮⋮</button>
             </div>
-          </template>
+
+            <!-- Block Body -->
+            <div class="autodown-block-body">
+              <!-- Heading -->
+              <component
+                :is="'h' + blk.headingLevel"
+                v-if="blk.kind === 'heading'"
+                class="autodown-lossless-heading"
+              >
+                <span class="autodown-lossless-heading-marker" contenteditable="false">{{ '#'.repeat(blk.headingLevel) }}</span>
+                <template v-for="(part, pidx) in blk.parts" :key="pidx">
+                  <span
+                    v-if="part.type === 'editable'"
+                    :ref="(el) => syncLosslessSpanEl(el, part.span)"
+                    class="autodown-lossless-span"
+                    :contenteditable="canLosslessEdit"
+                    :data-span-id="part.span.id"
+                    data-block-kind="heading"
+                    :data-line="part.span.line"
+                    :data-byte-start="part.span.byteStart"
+                    :data-byte-end="part.span.byteEnd"
+                    spellcheck="false"
+                    @compositionstart="onSpanCompStart(part.span)"
+                    @compositionend="onSpanCompEnd(part.span, $event)"
+                    @beforeinput="onSpanBeforeInput(part.span, $event)"
+                    @input="onSpanInput(part.span, $event)"
+                    @keydown="onSpanKeydown(part.span, $event, blk)"
+                    @paste="onSpanPaste(part.span, $event)"
+                  />
+                  <span
+                    v-else
+                    class="autodown-protected-inline"
+                    contenteditable="false"
+                    tabindex="0"
+                    :data-protected-id="part.seg.id"
+                    :data-protected-kind="part.seg.kind"
+                    :data-line="part.seg.line"
+                    :data-byte-start="part.seg.byteStart"
+                    :data-byte-end="part.seg.byteEnd"
+                    @keydown="onProtectedKeydown(part.seg, $event)"
+                    @paste="onProtectedPaste(part.seg, $event)"
+                    @beforeinput="onProtectedBeforeInput(part.seg, $event)"
+                    @click="onProtectedClick(part.seg, $event)"
+                  >🔒 {{ part.seg.raw }}</span>
+                </template>
+              </component>
+
+              <!-- Paragraph -->
+              <p
+                v-else-if="blk.kind === 'paragraph'"
+                class="autodown-lossless-paragraph"
+              >
+                <template v-for="(part, pidx) in blk.parts" :key="pidx">
+                  <span
+                    v-if="part.type === 'editable'"
+                    :ref="(el) => syncLosslessSpanEl(el, part.span)"
+                    class="autodown-lossless-span"
+                    :class="{ 'is-empty-placeholder': part.span.isEmptyDocPlaceholder }"
+                    :contenteditable="canLosslessEdit"
+                    :data-span-id="part.span.id"
+                    data-block-kind="paragraph"
+                    :data-line="part.span.line"
+                    :data-byte-start="part.span.byteStart"
+                    :data-byte-end="part.span.byteEnd"
+                    :data-placeholder="part.span.isEmptyDocPlaceholder ? (props.placeholder || '输入文字，或键入 / 插入块…') : undefined"
+                    spellcheck="false"
+                    @compositionstart="onSpanCompStart(part.span)"
+                    @compositionend="onSpanCompEnd(part.span, $event)"
+                    @beforeinput="onSpanBeforeInput(part.span, $event)"
+                    @input="onSpanInput(part.span, $event)"
+                    @keydown="onSpanKeydown(part.span, $event, blk)"
+                    @paste="onSpanPaste(part.span, $event)"
+                  />
+                  <span
+                    v-else
+                    class="autodown-protected-inline"
+                    contenteditable="false"
+                    tabindex="0"
+                    :data-protected-id="part.seg.id"
+                    :data-protected-kind="part.seg.kind"
+                    :data-line="part.seg.line"
+                    :data-byte-start="part.seg.byteStart"
+                    :data-byte-end="part.seg.byteEnd"
+                    @keydown="onProtectedKeydown(part.seg, $event)"
+                    @paste="onProtectedPaste(part.seg, $event)"
+                    @beforeinput="onProtectedBeforeInput(part.seg, $event)"
+                    @click="onProtectedClick(part.seg, $event)"
+                  >🔒 {{ part.seg.raw }}</span>
+                </template>
+              </p>
+
+              <!-- Task List / Bullet / Ordered List -->
+              <component
+                :is="blk.ordered ? 'ol' : 'ul'"
+                v-else-if="(blk.kind === 'task_list' || blk.kind === 'list') && blk.items"
+                class="autodown-lossless-list"
+                :class="{ 'is-task-list': blk.kind === 'task_list', 'is-ordered-list': blk.ordered }"
+              >
+                <li
+                  v-for="item in blk.items"
+                  :key="item.id"
+                  class="autodown-lossless-list-item"
+                  :class="{ 'is-task': item.isTask, 'is-checked': item.checked }"
+                  :data-item-id="item.id"
+                  :data-line="item.line"
+                >
+                  <input
+                    v-if="item.isTask"
+                    type="checkbox"
+                    class="autodown-lossless-checkbox"
+                    :checked="item.checked"
+                    :disabled="!canLosslessEdit"
+                    :data-task-checkbox="item.id"
+                    @change="onToggleTaskItem(item)"
+                  />
+                  <span v-else-if="blk.ordered" class="autodown-lossless-list-marker" contenteditable="false">{{ item.marker }}</span>
+                  <span v-else class="autodown-lossless-list-bullet" contenteditable="false">•</span>
+                  <span class="autodown-lossless-list-text">
+                    <template v-for="(part, pidx) in item.parts" :key="pidx">
+                      <span
+                        v-if="part.type === 'editable'"
+                        :ref="(el) => syncLosslessSpanEl(el, part.span)"
+                        class="autodown-lossless-span"
+                        :contenteditable="canLosslessEdit"
+                        :data-span-id="part.span.id"
+                        :data-block-kind="part.span.blockKind"
+                        :data-line="part.span.line"
+                        :data-byte-start="part.span.byteStart"
+                        :data-byte-end="part.span.byteEnd"
+                        spellcheck="false"
+                        @compositionstart="onSpanCompStart(part.span)"
+                        @compositionend="onSpanCompEnd(part.span, $event)"
+                        @beforeinput="onSpanBeforeInput(part.span, $event)"
+                        @input="onSpanInput(part.span, $event)"
+                        @keydown="onSpanKeydown(part.span, $event, blk, item)"
+                        @paste="onSpanPaste(part.span, $event)"
+                      />
+                      <span
+                        v-else
+                        class="autodown-protected-inline"
+                        contenteditable="false"
+                        tabindex="0"
+                        :data-protected-id="part.seg.id"
+                        :data-protected-kind="part.seg.kind"
+                        :data-line="part.seg.line"
+                        :data-byte-start="part.seg.byteStart"
+                        :data-byte-end="part.seg.byteEnd"
+                        @keydown="onProtectedKeydown(part.seg, $event)"
+                        @paste="onProtectedPaste(part.seg, $event)"
+                        @beforeinput="onProtectedBeforeInput(part.seg, $event)"
+                        @click="onProtectedClick(part.seg, $event)"
+                      >🔒 {{ part.seg.raw }}</span>
+                    </template>
+                  </span>
+                </li>
+              </component>
+
+              <!-- Callout Card (> [!NOTE|TIP|WARNING|IMPORTANT|CAUTION]) -->
+              <div
+                v-else-if="blk.kind === 'callout' && blk.callout"
+                class="autodown-lossless-callout"
+                :class="'is-' + blk.callout.calloutType.toLowerCase()"
+                :data-callout-type="blk.callout.calloutType"
+              >
+                <div class="autodown-lossless-callout-header" contenteditable="false">
+                  <span class="autodown-lossless-callout-icon">{{ calloutIconOf(blk.callout.calloutType) }}</span>
+                  <select
+                    class="autodown-lossless-callout-select"
+                    :value="blk.callout.calloutType"
+                    :disabled="!canLosslessEdit"
+                    :data-callout-select="blk.id"
+                    @change="onChangeCalloutType(blk, $event)"
+                  >
+                    <option v-for="ct in calloutTypesFor(blk.callout.calloutType)" :key="ct" :value="ct">{{ calloutLabelOf(ct) }}</option>
+                  </select>
+                </div>
+                <div class="autodown-lossless-callout-body">
+                  <div v-for="(ql, qidx) in blk.callout.bodyLines" :key="qidx" class="autodown-lossless-quote-line">
+                    <template v-for="(part, pidx) in ql.parts" :key="pidx">
+                      <span
+                        v-if="part.type === 'editable'"
+                        :ref="(el) => syncLosslessSpanEl(el, part.span)"
+                        class="autodown-lossless-span"
+                        :contenteditable="canLosslessEdit"
+                        :data-span-id="part.span.id"
+                        data-block-kind="callout"
+                        :data-line="part.span.line"
+                        :data-byte-start="part.span.byteStart"
+                        :data-byte-end="part.span.byteEnd"
+                        spellcheck="false"
+                        @compositionstart="onSpanCompStart(part.span)"
+                        @compositionend="onSpanCompEnd(part.span, $event)"
+                        @beforeinput="onSpanBeforeInput(part.span, $event)"
+                        @input="onSpanInput(part.span, $event)"
+                        @keydown="onSpanKeydown(part.span, $event, blk)"
+                        @paste="onSpanPaste(part.span, $event)"
+                      />
+                      <span
+                        v-else
+                        class="autodown-protected-inline"
+                        contenteditable="false"
+                        tabindex="0"
+                        :data-protected-id="part.seg.id"
+                        :data-protected-kind="part.seg.kind"
+                        :data-line="part.seg.line"
+                        :data-byte-start="part.seg.byteStart"
+                        :data-byte-end="part.seg.byteEnd"
+                        @keydown="onProtectedKeydown(part.seg, $event)"
+                        @paste="onProtectedPaste(part.seg, $event)"
+                        @beforeinput="onProtectedBeforeInput(part.seg, $event)"
+                        @click="onProtectedClick(part.seg, $event)"
+                      >🔒 {{ part.seg.raw }}</span>
+                    </template>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Blockquote -->
+              <blockquote
+                v-else-if="blk.kind === 'blockquote' && blk.blockquote"
+                class="autodown-lossless-blockquote"
+              >
+                <div v-for="(ql, qidx) in blk.blockquote.lines" :key="qidx" class="autodown-lossless-quote-line">
+                  <template v-for="(part, pidx) in ql.parts" :key="pidx">
+                    <span
+                      v-if="part.type === 'editable'"
+                      :ref="(el) => syncLosslessSpanEl(el, part.span)"
+                      class="autodown-lossless-span"
+                      :contenteditable="canLosslessEdit"
+                      :data-span-id="part.span.id"
+                      data-block-kind="blockquote"
+                      :data-line="part.span.line"
+                      :data-byte-start="part.span.byteStart"
+                      :data-byte-end="part.span.byteEnd"
+                      spellcheck="false"
+                      @compositionstart="onSpanCompStart(part.span)"
+                      @compositionend="onSpanCompEnd(part.span, $event)"
+                      @beforeinput="onSpanBeforeInput(part.span, $event)"
+                      @input="onSpanInput(part.span, $event)"
+                      @keydown="onSpanKeydown(part.span, $event, blk)"
+                      @paste="onSpanPaste(part.span, $event)"
+                    />
+                    <span
+                      v-else
+                      class="autodown-protected-inline"
+                      contenteditable="false"
+                      tabindex="0"
+                      :data-protected-id="part.seg.id"
+                      :data-protected-kind="part.seg.kind"
+                      :data-line="part.seg.line"
+                      :data-byte-start="part.seg.byteStart"
+                      :data-byte-end="part.seg.byteEnd"
+                      @keydown="onProtectedKeydown(part.seg, $event)"
+                      @paste="onProtectedPaste(part.seg, $event)"
+                      @beforeinput="onProtectedBeforeInput(part.seg, $event)"
+                      @click="onProtectedClick(part.seg, $event)"
+                    >🔒 {{ part.seg.raw }}</span>
+                  </template>
+                </div>
+              </blockquote>
+
+              <!-- Fenced Code Block Card -->
+              <div
+                v-else-if="blk.kind === 'code_block' && blk.codeBlock"
+                class="autodown-lossless-codeblock"
+                :data-language="blk.codeBlock.lang"
+              >
+                <div class="autodown-lossless-code-header" contenteditable="false">
+                  <select
+                    class="autodown-lossless-code-lang"
+                    :value="blk.codeBlock.lang"
+                    :disabled="!canLosslessEdit"
+                    :data-code-lang-select="blk.id"
+                    @change="onChangeCodeLang(blk, $event)"
+                  >
+                    <option v-for="lg in codeLangOptionsFor(blk.codeBlock.lang)" :key="lg" :value="lg">{{ lg || 'plain' }}</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="autodown-lossless-code-copy"
+                    @click="copyCodeBlock(blk)"
+                  >{{ copiedCodeBlockId === blk.id ? '已复制 ✓' : '复制' }}</button>
+                </div>
+                <textarea
+                  class="autodown-lossless-code-textarea"
+                  :value="blk.codeBlock.body"
+                  :rows="Math.max(2, blk.codeBlock.body.split(/\r?\n/).length)"
+                  :readonly="!canLosslessEdit"
+                  :data-code-body="blk.id"
+                  spellcheck="false"
+                  @compositionstart="composingCodeBlockId = blk.id"
+                  @compositionend="onCodeBodyCompEnd(blk, $event)"
+                  @input="onCodeBodyInput(blk, $event)"
+                />
+              </div>
+
+              <!-- Interactive GFM Table Grid -->
+              <div
+                v-else-if="blk.kind === 'table' && blk.table"
+                class="autodown-lossless-table-wrap"
+              >
+                <div class="autodown-lossless-table-main">
+                  <table class="autodown-lossless-table">
+                    <thead>
+                      <tr>
+                        <th v-for="cell in blk.table.headerRow.cells" :key="'h-' + cell.colIdx">
+                          <input
+                            type="text"
+                            class="autodown-lossless-table-cell is-header"
+                            :value="cell.text"
+                            :readonly="!canLosslessEdit"
+                            :data-table-cell="blk.id + ':0:' + cell.colIdx"
+                            @change="onTableCellCommit(blk, 0, cell.colIdx, $event)"
+                            @keydown.enter.prevent="($event.target as HTMLInputElement)?.blur()"
+                          />
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="row in blk.table.bodyRows" :key="'r-' + row.rowIdx">
+                        <td v-for="cell in row.cells" :key="'c-' + row.rowIdx + '-' + cell.colIdx">
+                          <input
+                            type="text"
+                            class="autodown-lossless-table-cell"
+                            :value="cell.text"
+                            :readonly="!canLosslessEdit"
+                            :data-table-cell="blk.id + ':' + row.rowIdx + ':' + cell.colIdx"
+                            @change="onTableCellCommit(blk, row.rowIdx, cell.colIdx, $event)"
+                            @keydown.enter.prevent="($event.target as HTMLInputElement)?.blur()"
+                          />
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <button
+                    v-if="canLosslessEdit"
+                    type="button"
+                    class="autodown-lossless-table-add-col"
+                    title="新增一列"
+                    :data-table-add-col="blk.id"
+                    @click="onTableAddCol(blk)"
+                  >+ 列</button>
+                </div>
+                <button
+                  v-if="canLosslessEdit"
+                  type="button"
+                  class="autodown-lossless-table-add-row"
+                  title="新增一行"
+                  :data-table-add-row="blk.id"
+                  @click="onTableAddRow(blk)"
+                >+ 行</button>
+              </div>
+
+              <!-- Horizontal Rule -->
+              <div
+                v-else-if="blk.kind === 'hr'"
+                class="autodown-lossless-hr"
+              >
+                <hr />
+              </div>
+
+              <!-- Truly Protected Unsupported Block (YAML frontmatter, raw HTML, $Ext, math/mermaid) -->
+              <div
+                v-else-if="blk.protectedSeg"
+                class="autodown-protected-block"
+                tabindex="0"
+                :data-protected-id="blk.protectedSeg.id"
+                :data-protected-kind="blk.protectedSeg.kind"
+                :data-line="blk.line"
+                :data-byte-start="blk.byteStart"
+                :data-byte-end="blk.byteEnd"
+                @keydown="onProtectedKeydown(blk.protectedSeg, $event)"
+                @paste="onProtectedPaste(blk.protectedSeg, $event)"
+                @beforeinput="onProtectedBeforeInput(blk.protectedSeg, $event)"
+              >
+                <div class="autodown-protected-block-header">
+                  <span class="autodown-protected-badge">🔒 只读保护 · {{ blk.protectedSeg.label }}</span>
+                </div>
+                <pre class="autodown-protected-pre">{{ blk.protectedSeg.raw }}</pre>
+              </div>
+            </div>
+
+            <div
+              v-if="dragState.targetBlockId === blk.id && dragState.position === 'after'"
+              class="autodown-drop-indicator is-bottom"
+            />
+          </div>
+
+          <!-- PLAN-059: Block Action Menu (⋮⋮) -->
+          <div
+            v-if="blockMenuState.visible && canLosslessEdit"
+            class="autodown-block-menu"
+            :style="{ top: blockMenuState.top + 'px', left: blockMenuState.left + 'px' }"
+            data-lossless-block-menu="true"
+            @click.stop
+          >
+            <div class="autodown-block-menu-section">
+              <div class="autodown-block-menu-title">转换为</div>
+              <div class="autodown-block-menu-convert-grid">
+                <button
+                  v-for="opt in BLOCK_CONVERT_OPTIONS"
+                  :key="opt.kind"
+                  type="button"
+                  class="autodown-block-menu-pill"
+                  :data-convert-kind="opt.kind"
+                  @click="onBlockMenuConvert(opt.kind)"
+                >{{ opt.label }}</button>
+              </div>
+            </div>
+            <div class="autodown-block-menu-divider" />
+            <button type="button" class="autodown-block-menu-item" data-block-action="duplicate" @click="onBlockMenuDuplicate">复制块副本</button>
+            <button type="button" class="autodown-block-menu-item" data-block-action="move-up" @click="onBlockMenuMove(-1)">上移块</button>
+            <button type="button" class="autodown-block-menu-item" data-block-action="move-down" @click="onBlockMenuMove(1)">下移块</button>
+            <div class="autodown-block-menu-divider" />
+            <button type="button" class="autodown-block-menu-item is-danger" data-block-action="delete" @click="onBlockMenuDelete">删除块</button>
+          </div>
+
+          <!-- PLAN-059: Lossless `/` Slash Command Menu -->
+          <div
+            v-if="losslessSlash.visible && canLosslessEdit"
+            class="autodown-slash-menu autodown-lossless-slash"
+            :style="{ top: losslessSlash.top + 'px', left: losslessSlash.left + 'px' }"
+            data-lossless-slash-menu="true"
+            @click.stop
+          >
+            <div class="autodown-lossless-slash-search-wrap">
+              <input
+                ref="slashSearchInputEl"
+                v-model="losslessSlash.query"
+                type="text"
+                class="autodown-lossless-slash-search"
+                placeholder="搜索块类型（如 h1 / 待办 / 代码 / 表格）…"
+                @keydown="onLosslessSlashKeydown"
+              />
+            </div>
+            <div v-if="filteredLosslessSlashItems.length === 0" class="autodown-slash-menu-empty">无匹配块类型</div>
+            <div v-else class="autodown-lossless-slash-grid">
+              <button
+                v-for="(item, idx) in filteredLosslessSlashItems"
+                :key="item.kind"
+                type="button"
+                class="autodown-slash-menu-item autodown-lossless-slash-item"
+                :class="{ active: idx === losslessSlash.selectedIdx }"
+                :data-slash-kind="item.kind"
+                @mouseenter="losslessSlash.selectedIdx = idx"
+                @click="executeLosslessSlash(item.kind)"
+              >
+                <span class="autodown-lossless-slash-icon">{{ item.icon }}</span>
+                <span class="autodown-slash-menu-title">{{ item.label }}</span>
+              </button>
+            </div>
+          </div>
         </template>
       </div>
       <div v-else class="autodown-editor-content" data-engine-editor tabindex="-1" @keydown="onContentKeydown">
@@ -447,10 +866,31 @@ import {
   applyLosslessRichEdit,
   diffSpanTextUtf8,
   lineNumberAtByte,
+  toggleTaskItemPatch,
+  insertListItemAfterPatch,
+  insertBlockAfterPatch,
+  deleteBlockPatch,
+  duplicateBlockPatch,
+  moveBlockPatch,
+  convertBlockTypePatch,
+  toggleInlineMarkPatch,
+  editCodeBlockLangPatch,
+  editCodeBlockBodyPatch,
+  editCalloutTypePatch,
+  editTableCellPatch,
+  addTableRowPatch,
+  addTableColPatch,
   type DocFormat,
   type EditableTextSpan,
   type ProtectedSpan,
+  type LosslessRichBlock,
+  type LosslessListItem,
+  type LosslessRichEditResult,
+  type BlockInsertKind,
+  type BlockConvertKind,
+  type InlineMarkKind,
 } from '../engine/lossless-rich-patch'
+import { byteLengthOf } from '../../parser/source-map'
 
 const props = defineProps<{
   content?: string
@@ -546,7 +986,11 @@ const emit = defineEmits<{
   (e: 'rich-redo'): void
 }>()
 
-// -- PLAN-052 lossless rich-edit surface -------------------------------------------
+// -- PLAN-052 + PLAN-059 lossless rich-edit surface --------------------------------
+const losslessRoot = ref<HTMLElement | null>(null)
+const slashSearchInputEl = ref<HTMLInputElement | null>(null)
+const bubbleLinkInputEl = ref<HTMLInputElement | null>(null)
+const canLosslessEdit = computed(() => props.canEdit !== false && !props.streaming)
 const losslessSource = computed(() => props.modelValue ?? props.content ?? '')
 const losslessFormat = computed<DocFormat>(() => (props.format === 'md' ? 'md' : 'ad'))
 const losslessModel = computed(() =>
@@ -556,6 +1000,535 @@ const losslessModel = computed(() =>
 )
 const composingSpans = new Set<string>()
 const lastSpanCaret = new Map<string, number>()
+const composingCodeBlockId = ref<string | null>(null)
+const copiedCodeBlockId = ref<string | null>(null)
+
+const BLOCK_CONVERT_OPTIONS: Array<{ kind: BlockConvertKind; label: string }> = [
+  { kind: 'paragraph', label: '正文' },
+  { kind: 'h1', label: 'H1' },
+  { kind: 'h2', label: 'H2' },
+  { kind: 'h3', label: 'H3' },
+  { kind: 'task', label: '待办' },
+  { kind: 'bullet', label: '列表' },
+  { kind: 'ordered', label: '编号' },
+  { kind: 'quote', label: '引用' },
+  { kind: 'callout', label: '提示块' },
+  { kind: 'code', label: '代码块' },
+]
+
+const LOSSLESS_SLASH_ITEMS: Array<{ kind: BlockInsertKind; icon: string; label: string; keywords: string }> = [
+  { kind: 'h1', icon: 'H1', label: '标题 1', keywords: 'h1 heading 1 标题 bt' },
+  { kind: 'h2', icon: 'H2', label: '标题 2', keywords: 'h2 heading 2 标题 bt' },
+  { kind: 'h3', icon: 'H3', label: '标题 3', keywords: 'h3 heading 3 标题 bt' },
+  { kind: 'task', icon: '☑', label: '待办清单 [ ]', keywords: 'task todo checkbox 待办 db' },
+  { kind: 'bullet', icon: '•', label: '无序列表', keywords: 'bullet ul list 无序 列表 lb' },
+  { kind: 'ordered', icon: '1.', label: '有序列表', keywords: 'ordered ol number 有序 编号 bh' },
+  { kind: 'quote', icon: '❝', label: '引用', keywords: 'quote blockquote 引用 yy' },
+  { kind: 'callout', icon: '💡', label: '高亮提示块 Callout', keywords: 'callout note tip warning 提示 高亮 ts' },
+  { kind: 'code', icon: '</>', label: '代码块', keywords: 'code fence 代码 dm' },
+  { kind: 'table', icon: '⊞', label: '表格', keywords: 'table grid 表格 bg' },
+  { kind: 'hr', icon: '—', label: '分割线', keywords: 'hr divider line 分割线 fg' },
+  { kind: 'paragraph', icon: '¶', label: '正文段落', keywords: 'paragraph text 正文 段落 zw' },
+]
+
+const CODE_LANG_PRESETS = ['rust', 'ts', 'js', 'python', 'bash', 'json', 'auto', 'html', 'css', 'sql', 'yaml', 'text', '']
+const CALLOUT_PRESETS = ['NOTE', 'TIP', 'WARNING', 'IMPORTANT', 'CAUTION']
+
+const blockMenuState = ref<{ visible: boolean; blockId: string; top: number; left: number }>({
+  visible: false,
+  blockId: '',
+  top: 0,
+  left: 0,
+})
+
+const losslessSlash = ref<{
+  visible: boolean
+  afterBlockId: string
+  convertEmptyBlock: boolean
+  query: string
+  selectedIdx: number
+  top: number
+  left: number
+}>({
+  visible: false,
+  afterBlockId: '',
+  convertEmptyBlock: false,
+  query: '',
+  selectedIdx: 0,
+  top: 0,
+  left: 0,
+})
+
+const losslessBubble = ref<{
+  visible: boolean
+  spanId: string
+  selByteStart: number
+  selByteEnd: number
+  top: number
+  left: number
+  linkMode: boolean
+  linkHref: string
+}>({
+  visible: false,
+  spanId: '',
+  selByteStart: 0,
+  selByteEnd: 0,
+  top: 0,
+  left: 0,
+  linkMode: false,
+  linkHref: 'https://',
+})
+
+const dragState = ref<{
+  sourceBlockId: string
+  targetBlockId: string
+  position: 'before' | 'after' | null
+}>({
+  sourceBlockId: '',
+  targetBlockId: '',
+  position: null,
+})
+
+const filteredLosslessSlashItems = computed(() => {
+  const q = losslessSlash.value.query.trim().toLowerCase()
+  if (!q) return LOSSLESS_SLASH_ITEMS
+  return LOSSLESS_SLASH_ITEMS.filter(
+    (it) => it.label.toLowerCase().includes(q) || it.keywords.toLowerCase().includes(q) || it.kind.includes(q),
+  )
+})
+
+function closeLosslessPopups(): void {
+  blockMenuState.value.visible = false
+  losslessSlash.value.visible = false
+}
+
+function onLosslessCanvasClick(): void {
+  closeLosslessPopups()
+}
+
+function emitLosslessPatch(res: LosslessRichEditResult): boolean {
+  if (res.ok && res.patch) {
+    emit(
+      'rich-patch',
+      props.docUid ?? 0,
+      props.docKey ?? '',
+      props.docRev ?? 0,
+      losslessModel.value.version,
+      res.patch.start,
+      res.patch.end,
+      res.unitStart,
+      res.unitEnd,
+      res.patch.text,
+      res.before,
+    )
+    return true
+  }
+  emitRichFallback(
+    res.reason,
+    res.message,
+    res.fallbackLine,
+    res.fallbackByteStart,
+    res.fallbackByteEnd,
+    res.pendingText,
+  )
+  return false
+}
+
+function relativeCoordsFor(el: HTMLElement | null): { top: number; left: number } {
+  const host = losslessRoot.value
+  if (!host || !el) return { top: 24, left: 48 }
+  const hRect = host.getBoundingClientRect()
+  const eRect = el.getBoundingClientRect()
+  return {
+    top: Math.max(4, eRect.bottom - hRect.top + 6),
+    left: Math.max(8, eRect.left - hRect.left),
+  }
+}
+
+function calloutIconOf(ct: string): string {
+  switch (ct.toUpperCase()) {
+    case 'TIP':
+      return '💡'
+    case 'WARNING':
+      return '⚠️'
+    case 'IMPORTANT':
+      return '❗'
+    case 'CAUTION':
+      return '🔥'
+    default:
+      return 'ℹ️'
+  }
+}
+
+function calloutLabelOf(ct: string): string {
+  switch (ct.toUpperCase()) {
+    case 'TIP':
+      return '提示 TIP'
+    case 'WARNING':
+      return '警告 WARNING'
+    case 'IMPORTANT':
+      return '重要 IMPORTANT'
+    case 'CAUTION':
+      return '注意 CAUTION'
+    case 'NOTE':
+      return '备注 NOTE'
+    default:
+      return ct.toUpperCase()
+  }
+}
+
+function calloutTypesFor(current: string): string[] {
+  const upper = current.toUpperCase()
+  return CALLOUT_PRESETS.includes(upper) ? CALLOUT_PRESETS : [upper, ...CALLOUT_PRESETS]
+}
+
+function codeLangOptionsFor(current: string): string[] {
+  return CODE_LANG_PRESETS.includes(current) ? CODE_LANG_PRESETS : [current, ...CODE_LANG_PRESETS]
+}
+
+function onToggleTaskItem(item: LosslessListItem): void {
+  if (!canLosslessEdit.value) return
+  const res = toggleTaskItemPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, item.id)
+  emitLosslessPatch(res)
+}
+
+function onChangeCalloutType(blk: LosslessRichBlock, e: Event): void {
+  if (!canLosslessEdit.value) return
+  const nextType = (e.target as HTMLSelectElement).value
+  const res = editCalloutTypePatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, blk.id, nextType)
+  emitLosslessPatch(res)
+}
+
+function onChangeCodeLang(blk: LosslessRichBlock, e: Event): void {
+  if (!canLosslessEdit.value) return
+  const nextLang = (e.target as HTMLSelectElement).value
+  const res = editCodeBlockLangPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, blk.id, nextLang)
+  emitLosslessPatch(res)
+}
+
+function commitCodeBody(blk: LosslessRichBlock, nextBody: string): void {
+  if (!canLosslessEdit.value) return
+  if (blk.codeBlock && nextBody === blk.codeBlock.body) return
+  const res = editCodeBlockBodyPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, blk.id, nextBody)
+  emitLosslessPatch(res)
+}
+
+function onCodeBodyCompEnd(blk: LosslessRichBlock, e: CompositionEvent): void {
+  composingCodeBlockId.value = null
+  const el = e.currentTarget as HTMLTextAreaElement | null
+  if (el) commitCodeBody(blk, el.value)
+}
+
+function onCodeBodyInput(blk: LosslessRichBlock, e: Event): void {
+  if (composingCodeBlockId.value === blk.id || (e as InputEvent).isComposing) return
+  const el = e.currentTarget as HTMLTextAreaElement | null
+  if (el) commitCodeBody(blk, el.value)
+}
+
+function copyCodeBlock(blk: LosslessRichBlock): void {
+  const body = blk.codeBlock?.body ?? ''
+  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    void navigator.clipboard.writeText(body)
+  }
+  copiedCodeBlockId.value = blk.id
+  setTimeout(() => {
+    if (copiedCodeBlockId.value === blk.id) copiedCodeBlockId.value = null
+  }, 1500)
+}
+
+function onTableCellCommit(blk: LosslessRichBlock, rowIdx: number, colIdx: number, e: Event): void {
+  if (!canLosslessEdit.value) return
+  const el = e.target as HTMLInputElement
+  const res = editTableCellPatch(
+    losslessSource.value,
+    losslessFormat.value,
+    losslessModel.value.version,
+    blk.id,
+    rowIdx,
+    colIdx,
+    el.value,
+  )
+  if (!emitLosslessPatch(res)) {
+    const row = rowIdx === 0 ? blk.table?.headerRow : blk.table?.bodyRows[rowIdx - 1]
+    el.value = row?.cells[colIdx]?.text ?? ''
+  }
+}
+
+function onTableAddRow(blk: LosslessRichBlock): void {
+  if (!canLosslessEdit.value) return
+  const res = addTableRowPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, blk.id)
+  emitLosslessPatch(res)
+}
+
+function onTableAddCol(blk: LosslessRichBlock): void {
+  if (!canLosslessEdit.value) return
+  const res = addTableColPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, blk.id)
+  emitLosslessPatch(res)
+}
+
+// -- Block gutter & block action menu ----------------------------------------------
+function toggleBlockMenu(blk: LosslessRichBlock, e: MouseEvent): void {
+  if (!canLosslessEdit.value || blk.kind === 'protected') return
+  losslessSlash.value.visible = false
+  if (blockMenuState.value.visible && blockMenuState.value.blockId === blk.id) {
+    blockMenuState.value.visible = false
+    return
+  }
+  const pos = relativeCoordsFor(e.currentTarget as HTMLElement | null)
+  blockMenuState.value = {
+    visible: true,
+    blockId: blk.id,
+    top: pos.top,
+    left: pos.left,
+  }
+}
+
+function onBlockMenuConvert(targetKind: BlockConvertKind): void {
+  const id = blockMenuState.value.blockId
+  blockMenuState.value.visible = false
+  if (!id) return
+  const res = convertBlockTypePatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, id, targetKind)
+  emitLosslessPatch(res)
+}
+
+function onBlockMenuDuplicate(): void {
+  const id = blockMenuState.value.blockId
+  blockMenuState.value.visible = false
+  if (!id) return
+  const res = duplicateBlockPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, id)
+  emitLosslessPatch(res)
+}
+
+function onBlockMenuDelete(): void {
+  const id = blockMenuState.value.blockId
+  blockMenuState.value.visible = false
+  if (!id) return
+  const res = deleteBlockPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, id)
+  emitLosslessPatch(res)
+}
+
+function onBlockMenuMove(delta: -1 | 1): void {
+  const id = blockMenuState.value.blockId
+  blockMenuState.value.visible = false
+  if (!id) return
+  const blocks = losslessModel.value.blocks
+  const idx = blocks.findIndex((b) => b.id === id)
+  if (idx === -1) return
+  let targetIdx = idx + delta
+  while (targetIdx >= 0 && targetIdx < blocks.length && blocks[targetIdx].kind === 'protected') {
+    targetIdx += delta
+  }
+  if (targetIdx < 0 || targetIdx >= blocks.length) return
+  const targetBlk = blocks[targetIdx]
+  const res = moveBlockPatch(
+    losslessSource.value,
+    losslessFormat.value,
+    losslessModel.value.version,
+    id,
+    targetBlk.id,
+    delta < 0 ? 'before' : 'after',
+  )
+  emitLosslessPatch(res)
+}
+
+// -- HTML5 Drag Reorder ------------------------------------------------------------
+function onBlockDragStart(blk: LosslessRichBlock, e: DragEvent): void {
+  if (!canLosslessEdit.value || blk.kind === 'protected') {
+    e.preventDefault()
+    return
+  }
+  closeLosslessPopups()
+  dragState.value = { sourceBlockId: blk.id, targetBlockId: '', position: null }
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', blk.id)
+  }
+}
+
+function onBlockDragOver(blk: LosslessRichBlock, e: DragEvent): void {
+  if (!dragState.value.sourceBlockId || dragState.value.sourceBlockId === blk.id || blk.kind === 'protected') return
+  e.preventDefault()
+  const rowEl = e.currentTarget as HTMLElement | null
+  if (!rowEl) return
+  const rect = rowEl.getBoundingClientRect()
+  const pos: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+  dragState.value.targetBlockId = blk.id
+  dragState.value.position = pos
+}
+
+function onBlockDragLeave(blk: LosslessRichBlock): void {
+  if (dragState.value.targetBlockId === blk.id) {
+    dragState.value.targetBlockId = ''
+    dragState.value.position = null
+  }
+}
+
+function onBlockDrop(blk: LosslessRichBlock, e: DragEvent): void {
+  e.preventDefault()
+  const srcId = dragState.value.sourceBlockId
+  const pos = dragState.value.position ?? 'after'
+  dragState.value = { sourceBlockId: '', targetBlockId: '', position: null }
+  if (!srcId || srcId === blk.id || blk.kind === 'protected') return
+  const res = moveBlockPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, srcId, blk.id, pos)
+  emitLosslessPatch(res)
+}
+
+function onBlockDragEnd(): void {
+  dragState.value = { sourceBlockId: '', targetBlockId: '', position: null }
+}
+
+// -- Lossless `/` Slash Command Menu -----------------------------------------------
+function openSlashMenuForBlock(blk: LosslessRichBlock, e: Event, convertEmpty = false): void {
+  if (!canLosslessEdit.value) return
+  blockMenuState.value.visible = false
+  const pos = relativeCoordsFor(e.currentTarget as HTMLElement | null)
+  losslessSlash.value = {
+    visible: true,
+    afterBlockId: blk.id,
+    convertEmptyBlock: convertEmpty,
+    query: '',
+    selectedIdx: 0,
+    top: pos.top,
+    left: Math.max(44, pos.left),
+  }
+  nextTick(() => slashSearchInputEl.value?.focus())
+}
+
+function onLosslessSlashKeydown(e: KeyboardEvent): void {
+  const items = filteredLosslessSlashItems.value
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    losslessSlash.value.visible = false
+    return
+  }
+  if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    if (items.length > 0) {
+      losslessSlash.value.selectedIdx = (losslessSlash.value.selectedIdx + 1) % items.length
+    }
+    return
+  }
+  if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    if (items.length > 0) {
+      losslessSlash.value.selectedIdx = (losslessSlash.value.selectedIdx - 1 + items.length) % items.length
+    }
+    return
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    const picked = items[losslessSlash.value.selectedIdx] ?? items[0]
+    if (picked) executeLosslessSlash(picked.kind)
+  }
+}
+
+function executeLosslessSlash(kind: BlockInsertKind): void {
+  const { afterBlockId, convertEmptyBlock } = losslessSlash.value
+  losslessSlash.value.visible = false
+  if (convertEmptyBlock && afterBlockId) {
+    const blk = losslessModel.value.blocks.find((b) => b.id === afterBlockId)
+    if (blk && blk.parts.length === 1 && blk.parts[0].type === 'editable' && blk.parts[0].span.isEmptyDocPlaceholder) {
+      const res = insertBlockAfterPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, '', kind)
+      emitLosslessPatch(res)
+      return
+    }
+  }
+  const res = insertBlockAfterPatch(losslessSource.value, losslessFormat.value, losslessModel.value.version, afterBlockId, kind)
+  emitLosslessPatch(res)
+}
+
+// -- Lossless Selection Bubble Menu ------------------------------------------------
+function getSingleSpanSelectionBytes(): { span: EditableTextSpan; selByteStart: number; selByteEnd: number; rect: DOMRect } | null {
+  if (typeof window === 'undefined' || !props.losslessMode) return null
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null
+  const range = sel.getRangeAt(0)
+  const startNode = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : (range.startContainer as HTMLElement)
+  const endNode = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : (range.endContainer as HTMLElement)
+  const startSpanEl = startNode?.closest<HTMLElement>('[data-span-id]')
+  const endSpanEl = endNode?.closest<HTMLElement>('[data-span-id]')
+  if (!startSpanEl || !endSpanEl || startSpanEl !== endSpanEl || !losslessRoot.value?.contains(startSpanEl)) {
+    return null
+  }
+  const spanId = startSpanEl.dataset.spanId
+  if (!spanId) return null
+  const span = losslessModel.value.spans.find((s) => s.id === spanId)
+  if (!span) return null
+
+  const preStart = document.createRange()
+  preStart.selectNodeContents(startSpanEl)
+  preStart.setEnd(range.startContainer, range.startOffset)
+  const preEnd = document.createRange()
+  preEnd.selectNodeContents(startSpanEl)
+  preEnd.setEnd(range.endContainer, range.endOffset)
+
+  const uStart = preStart.toString().length
+  const uEnd = preEnd.toString().length
+  if (uEnd <= uStart) return null
+  const localByteStart = byteLengthOf(span.text.slice(0, uStart))
+  const localByteEnd = byteLengthOf(span.text.slice(0, uEnd))
+  return {
+    span,
+    selByteStart: span.byteStart + localByteStart,
+    selByteEnd: span.byteStart + localByteEnd,
+    rect: range.getBoundingClientRect(),
+  }
+}
+
+function updateLosslessBubbleFromSelection(): void {
+  if (!props.losslessMode || !canLosslessEdit.value) {
+    losslessBubble.value.visible = false
+    return
+  }
+  if (losslessBubble.value.linkMode) return
+  const info = getSingleSpanSelectionBytes()
+  const host = losslessRoot.value
+  if (!info || !host) {
+    losslessBubble.value.visible = false
+    return
+  }
+  const hRect = host.getBoundingClientRect()
+  const top = Math.max(0, info.rect.top - hRect.top - 42)
+  const left = Math.max(8, Math.min(hRect.width - 220, info.rect.left - hRect.left + info.rect.width / 2 - 96))
+  losslessBubble.value = {
+    visible: true,
+    spanId: info.span.id,
+    selByteStart: info.selByteStart,
+    selByteEnd: info.selByteEnd,
+    top,
+    left,
+    linkMode: false,
+    linkHref: 'https://',
+  }
+}
+
+function applyBubbleMark(mark: InlineMarkKind, href?: string): void {
+  if (!canLosslessEdit.value) return
+  const { spanId, selByteStart, selByteEnd } = losslessBubble.value
+  if (!spanId || selByteEnd <= selByteStart) return
+  const res = toggleInlineMarkPatch(
+    losslessSource.value,
+    losslessFormat.value,
+    losslessModel.value.version,
+    spanId,
+    selByteStart,
+    selByteEnd,
+    mark,
+    href,
+  )
+  losslessBubble.value.visible = false
+  losslessBubble.value.linkMode = false
+  emitLosslessPatch(res)
+}
+
+function openBubbleLinkInput(): void {
+  losslessBubble.value.linkMode = true
+  nextTick(() => bubbleLinkInputEl.value?.focus())
+}
+
+function confirmBubbleLink(): void {
+  applyBubbleMark('link', losslessBubble.value.linkHref)
+}
 
 function currentCaretOffsetIn(el: HTMLElement): number {
   const sel = typeof window === 'undefined' ? null : window.getSelection()
@@ -735,7 +1708,12 @@ function onSpanInput(span: EditableTextSpan, e: Event): void {
   if (el) commitSpanDomDiff(span, el)
 }
 
-function onSpanKeydown(span: EditableTextSpan, e: KeyboardEvent): void {
+function onSpanKeydown(
+  span: EditableTextSpan,
+  e: KeyboardEvent,
+  blk?: LosslessRichBlock,
+  listItem?: LosslessListItem,
+): void {
   const mod = e.ctrlKey || e.metaKey
   if (mod && !e.altKey) {
     const k = e.key.toLowerCase()
@@ -753,10 +1731,56 @@ function onSpanKeydown(span: EditableTextSpan, e: KeyboardEvent): void {
       emit('rich-redo')
       return
     }
+    if ((k === 'b' || k === 'i' || k === 'k') && !e.shiftKey) {
+      const selInfo = getSingleSpanSelectionBytes()
+      if (selInfo && selInfo.span.id === span.id) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (k === 'k') {
+          updateLosslessBubbleFromSelection()
+          openBubbleLinkInput()
+        } else {
+          const mark: InlineMarkKind = k === 'b' ? 'bold' : 'italic'
+          const res = toggleInlineMarkPatch(
+            losslessSource.value,
+            losslessFormat.value,
+            losslessModel.value.version,
+            selInfo.span,
+            selInfo.selByteStart,
+            selInfo.selByteEnd,
+            mark,
+          )
+          losslessBubble.value.visible = false
+          emitLosslessPatch(res)
+        }
+        return
+      }
+    }
+  }
+  if (!mod && !e.altKey && e.key === '/' && blk && span.blockKind === 'paragraph' && canLosslessEdit.value) {
+    const el = e.currentTarget as HTMLElement | null
+    const caret = el ? currentCaretOffsetIn(el) : 0
+    const txt = el?.textContent ?? ''
+    if (txt.length === 0 || caret === 0 || /\s/.test(txt[caret - 1])) {
+      e.preventDefault()
+      e.stopPropagation()
+      openSlashMenuForBlock(blk, e, Boolean(span.isEmptyDocPlaceholder))
+      return
+    }
   }
   if (e.key === 'Enter' && !e.isComposing && !composingSpans.has(span.id)) {
     e.preventDefault()
     e.stopPropagation()
+    if (listItem && canLosslessEdit.value) {
+      const res = insertListItemAfterPatch(
+        losslessSource.value,
+        losslessFormat.value,
+        losslessModel.value.version,
+        listItem.id,
+      )
+      emitLosslessPatch(res)
+      return
+    }
     emitRichFallback(
       'syntax_boundary:newline',
       '换行会改变块级结构边界，请切回源码编辑',
@@ -1092,6 +2116,10 @@ watch(
 // re-emits).
 
 function onDocSelectionChange(): void {
+  if (props.losslessMode) {
+    updateLosslessBubbleFromSelection()
+    return
+  }
   const sel = typeof window === 'undefined' ? null : window.getSelection()
   if (!sel || sel.rangeCount === 0) return
   const range = sel.getRangeAt(0)

@@ -6,7 +6,136 @@
     :data-accent="accentAttr"
   >
     <div ref="wrapper" class="autodown-editor-content-wrapper">
-      <div class="autodown-editor-content" data-engine-editor tabindex="-1" @keydown="onContentKeydown">
+      <!-- PLAN-052: Lossless source-range rich editing surface (never calls serialize() to overwrite source) -->
+      <div
+        v-if="props.losslessMode"
+        class="autodown-editor-content autodown-lossless-editor"
+        data-lossless-editor="true"
+        :data-doc-version="losslessModel.version"
+        :data-doc-format="losslessModel.format"
+        tabindex="-1"
+        @keydown="onLosslessKeydown"
+      >
+        <div v-if="!losslessModel.locatable" class="autodown-lossless-unlocatable">
+          当前文档无法唯一定位原文范围，请切回源码编辑。
+        </div>
+        <template v-else>
+          <template v-for="blk in losslessModel.blocks" :key="blk.id">
+            <component
+              :is="'h' + blk.headingLevel"
+              v-if="blk.kind === 'heading'"
+              class="autodown-lossless-heading"
+              :data-block-id="blk.id"
+              :data-line="blk.line"
+              :data-byte-start="blk.byteStart"
+              :data-byte-end="blk.byteEnd"
+            >
+              <span class="autodown-lossless-heading-marker" contenteditable="false">{{ '#'.repeat(blk.headingLevel) }}</span>
+              <template v-for="(part, pidx) in blk.parts" :key="pidx">
+                <span
+                  v-if="part.type === 'editable'"
+                  :ref="(el) => syncLosslessSpanEl(el, part.span)"
+                  class="autodown-lossless-span"
+                  :contenteditable="props.canEdit !== false && !props.streaming"
+                  :data-span-id="part.span.id"
+                  data-block-kind="heading"
+                  :data-line="part.span.line"
+                  :data-byte-start="part.span.byteStart"
+                  :data-byte-end="part.span.byteEnd"
+                  spellcheck="false"
+                  @compositionstart="onSpanCompStart(part.span)"
+                  @compositionend="onSpanCompEnd(part.span, $event)"
+                  @beforeinput="onSpanBeforeInput(part.span, $event)"
+                  @input="onSpanInput(part.span, $event)"
+                  @keydown="onSpanKeydown(part.span, $event)"
+                  @paste="onSpanPaste(part.span, $event)"
+                />
+                <span
+                  v-else
+                  class="autodown-protected-inline"
+                  contenteditable="false"
+                  tabindex="0"
+                  :data-protected-id="part.seg.id"
+                  :data-protected-kind="part.seg.kind"
+                  :data-line="part.seg.line"
+                  :data-byte-start="part.seg.byteStart"
+                  :data-byte-end="part.seg.byteEnd"
+                  @keydown="onProtectedKeydown(part.seg, $event)"
+                  @paste="onProtectedPaste(part.seg, $event)"
+                  @beforeinput="onProtectedBeforeInput(part.seg, $event)"
+                  @click="onProtectedClick(part.seg, $event)"
+                >🔒 {{ part.seg.raw }}</span>
+              </template>
+            </component>
+            <p
+              v-else-if="blk.kind === 'paragraph'"
+              class="autodown-lossless-paragraph"
+              :data-block-id="blk.id"
+              :data-line="blk.line"
+              :data-byte-start="blk.byteStart"
+              :data-byte-end="blk.byteEnd"
+            >
+              <template v-for="(part, pidx) in blk.parts" :key="pidx">
+                <span
+                  v-if="part.type === 'editable'"
+                  :ref="(el) => syncLosslessSpanEl(el, part.span)"
+                  class="autodown-lossless-span"
+                  :class="{ 'is-empty-placeholder': part.span.isEmptyDocPlaceholder }"
+                  :contenteditable="props.canEdit !== false && !props.streaming"
+                  :data-span-id="part.span.id"
+                  data-block-kind="paragraph"
+                  :data-line="part.span.line"
+                  :data-byte-start="part.span.byteStart"
+                  :data-byte-end="part.span.byteEnd"
+                  :data-placeholder="part.span.isEmptyDocPlaceholder ? (props.placeholder || '开始输入正文…') : undefined"
+                  spellcheck="false"
+                  @compositionstart="onSpanCompStart(part.span)"
+                  @compositionend="onSpanCompEnd(part.span, $event)"
+                  @beforeinput="onSpanBeforeInput(part.span, $event)"
+                  @input="onSpanInput(part.span, $event)"
+                  @keydown="onSpanKeydown(part.span, $event)"
+                  @paste="onSpanPaste(part.span, $event)"
+                />
+                <span
+                  v-else
+                  class="autodown-protected-inline"
+                  contenteditable="false"
+                  tabindex="0"
+                  :data-protected-id="part.seg.id"
+                  :data-protected-kind="part.seg.kind"
+                  :data-line="part.seg.line"
+                  :data-byte-start="part.seg.byteStart"
+                  :data-byte-end="part.seg.byteEnd"
+                  @keydown="onProtectedKeydown(part.seg, $event)"
+                  @paste="onProtectedPaste(part.seg, $event)"
+                  @beforeinput="onProtectedBeforeInput(part.seg, $event)"
+                  @click="onProtectedClick(part.seg, $event)"
+                >🔒 {{ part.seg.raw }}</span>
+              </template>
+            </p>
+            <div
+              v-else-if="blk.protectedSeg"
+              class="autodown-protected-block"
+              tabindex="0"
+              :data-block-id="blk.id"
+              :data-protected-id="blk.protectedSeg.id"
+              :data-protected-kind="blk.protectedSeg.kind"
+              :data-line="blk.line"
+              :data-byte-start="blk.byteStart"
+              :data-byte-end="blk.byteEnd"
+              @keydown="onProtectedKeydown(blk.protectedSeg, $event)"
+              @paste="onProtectedPaste(blk.protectedSeg, $event)"
+              @beforeinput="onProtectedBeforeInput(blk.protectedSeg, $event)"
+            >
+              <div class="autodown-protected-block-header">
+                <span class="autodown-protected-badge">🔒 只读保护 · {{ blk.protectedSeg.label }}</span>
+              </div>
+              <pre class="autodown-protected-pre">{{ blk.protectedSeg.raw }}</pre>
+            </div>
+          </template>
+        </template>
+      </div>
+      <div v-else class="autodown-editor-content" data-engine-editor tabindex="-1" @keydown="onContentKeydown">
         <SlashMenu :editor="adapter" :items="slashItems" />
         <BubbleMenu :editor="adapter" />
         <!-- CodeBlockMenu anchors root-relative, mounts bare. TableMenu was
@@ -22,7 +151,7 @@
         />
       </div>
     </div>
-    <div class="autodown-editor-actions">
+    <div v-if="!props.losslessMode && props.showActions !== false" class="autodown-editor-actions">
       <button type="button" class="autodown-editor-save" @click="emitSave">Save</button>
     </div>
   </div>
@@ -313,6 +442,15 @@ import { currentPanelDecorator } from '../../render/panel-registry'
 import { decorateBody } from '../../render/block-widget'
 import { registerWikilinkOpener, currentWikilinkOpener, type WikilinkOpener } from '../../render/wikilink-opener'
 import { setDataLoaders, getDataLoaders, type RunQueryFn, type LoadBlockFn } from '../engine/data-loaders'
+import {
+  buildLosslessRichModel,
+  applyLosslessRichEdit,
+  diffSpanTextUtf8,
+  lineNumberAtByte,
+  type DocFormat,
+  type EditableTextSpan,
+  type ProtectedSpan,
+} from '../engine/lossless-rich-patch'
 
 const props = defineProps<{
   content?: string
@@ -334,6 +472,16 @@ const props = defineProps<{
    *  per auto-lang Design 22 §7; unpassed = light/indigo (现状零差异). */
   darkMode?: boolean
   accent?: 'indigo' | 'coral' | 'ocean' | 'sage' | 'amber'
+  /** PLAN-052: Lossless source-range rich editing mode. When true, never
+   *  calls `serialize()` to overwrite source; emits versioned local `rich-patch`
+   *  or `rich-fallback` events instead and hides the engine Save button. */
+  losslessMode?: boolean
+  format?: 'ad' | 'md'
+  docUid?: number
+  docKey?: string
+  docRev?: number
+  canEdit?: boolean
+  showActions?: boolean
 }>()
 
 const ACCENTS = ['indigo', 'coral', 'ocean', 'sage', 'amber'] as const
@@ -363,7 +511,420 @@ onMounted(() => {
   }
 })
 
-const emit = defineEmits<{ (e: 'update', md: string): void; (e: 'update:modelValue', md: string): void; (e: 'save', md: string): void; (e: 'focusblock', block: { id: string; height: number } | null): void; (e: 'open-wiki-link', title: string, blockId?: string): void }>()
+const emit = defineEmits<{
+  (e: 'update', md: string): void
+  (e: 'update:modelValue', md: string): void
+  (e: 'save', md: string): void
+  (e: 'focusblock', block: { id: string; height: number } | null): void
+  (e: 'open-wiki-link', title: string, blockId?: string): void
+  (
+    e: 'rich-patch',
+    uid: number,
+    key: string,
+    rev: number,
+    baseVersion: string,
+    byteStart: number,
+    byteEnd: number,
+    unitStart: number,
+    unitEnd: number,
+    insertText: string,
+    beforeText: string,
+  ): void
+  (
+    e: 'rich-fallback',
+    uid: number,
+    key: string,
+    rev: number,
+    reason: string,
+    message: string,
+    line: number,
+    byteStart: number,
+    byteEnd: number,
+    pendingText: string,
+  ): void
+  (e: 'rich-undo'): void
+  (e: 'rich-redo'): void
+}>()
+
+// -- PLAN-052 lossless rich-edit surface -------------------------------------------
+const losslessSource = computed(() => props.modelValue ?? props.content ?? '')
+const losslessFormat = computed<DocFormat>(() => (props.format === 'md' ? 'md' : 'ad'))
+const losslessModel = computed(() =>
+  props.losslessMode
+    ? buildLosslessRichModel(losslessSource.value, losslessFormat.value)
+    : buildLosslessRichModel('', 'ad'),
+)
+const composingSpans = new Set<string>()
+const lastSpanCaret = new Map<string, number>()
+
+function currentCaretOffsetIn(el: HTMLElement): number {
+  const sel = typeof window === 'undefined' ? null : window.getSelection()
+  if (!sel || sel.rangeCount === 0) return (el.textContent ?? '').length
+  const range = sel.getRangeAt(0)
+  if (!el.contains(range.endContainer)) return (el.textContent ?? '').length
+  const pre = document.createRange()
+  pre.selectNodeContents(el)
+  pre.setEnd(range.endContainer, range.endOffset)
+  return pre.toString().length
+}
+
+function restoreCaretOffsetIn(el: HTMLElement, offset: number): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return
+  const sel = window.getSelection()
+  if (!sel) return
+  const text = el.textContent ?? ''
+  const target = Math.max(0, Math.min(offset, text.length))
+  const range = document.createRange()
+  if (el.firstChild && el.firstChild.nodeType === 3) {
+    range.setStart(el.firstChild, Math.min(target, (el.firstChild.textContent ?? '').length))
+  } else {
+    range.setStart(el, 0)
+  }
+  range.collapse(true)
+  sel.removeAllRanges()
+  sel.addRange(range)
+}
+
+function syncLosslessSpanEl(el: unknown, span: EditableTextSpan): void {
+  if (!el || !(el instanceof HTMLElement)) return
+  if (composingSpans.has(span.id)) return
+  if (el.textContent !== span.text) {
+    const isFocused = typeof document !== 'undefined' && document.activeElement === el
+    const savedCaret = lastSpanCaret.get(span.id) ?? currentCaretOffsetIn(el)
+    el.textContent = span.text
+    if (isFocused) {
+      restoreCaretOffsetIn(el, savedCaret)
+    }
+  }
+}
+
+function emitRichFallback(
+  reason: string,
+  message: string,
+  line: number,
+  byteStart: number,
+  byteEnd: number,
+  pendingText: string,
+): void {
+  emit(
+    'rich-fallback',
+    props.docUid ?? 0,
+    props.docKey ?? '',
+    props.docRev ?? 0,
+    reason,
+    message,
+    line,
+    byteStart,
+    byteEnd,
+    pendingText,
+  )
+}
+
+function detectCrossNodeSelection(pendingText: string): boolean {
+  const sel = typeof window === 'undefined' ? null : window.getSelection()
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false
+  const range = sel.getRangeAt(0)
+  const startNode = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : (range.startContainer as HTMLElement)
+  const endNode = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : (range.endContainer as HTMLElement)
+  const startHost = startNode?.closest<HTMLElement>('[data-span-id], [data-protected-id]')
+  const endHost = endNode?.closest<HTMLElement>('[data-span-id], [data-protected-id]')
+  if (!startHost || !endHost || startHost !== endHost || startHost.hasAttribute('data-protected-id')) {
+    const sStart = Number(startHost?.dataset.byteStart ?? 0)
+    const sEnd = Number(startHost?.dataset.byteEnd ?? sStart)
+    const eStart = Number(endHost?.dataset.byteStart ?? sStart)
+    const eEnd = Number(endHost?.dataset.byteEnd ?? sEnd)
+    const bStart = Math.min(sStart, eStart)
+    const bEnd = Math.max(sEnd, eEnd)
+    const startBlk = startHost?.closest<HTMLElement>('[data-block-id]')?.dataset.blockId
+    const endBlk = endHost?.closest<HTMLElement>('[data-block-id]')?.dataset.blockId
+    const reason = startBlk && endBlk && startBlk !== endBlk ? 'cross_block' : 'cross_node'
+    emitRichFallback(
+      reason,
+      '跨节点 / 跨块改写不可直接富文本提交，请切回源码编辑',
+      lineNumberAtByte(losslessSource.value, bStart),
+      bStart,
+      bEnd,
+      pendingText,
+    )
+    return true
+  }
+  return false
+}
+
+function commitSpanDomDiff(span: EditableTextSpan, el: HTMLElement): void {
+  const newText = el.textContent ?? ''
+  if (newText === span.text) return
+  const diff = diffSpanTextUtf8(span.text, newText)
+  if (!diff) return
+  lastSpanCaret.set(span.id, currentCaretOffsetIn(el))
+  const res = applyLosslessRichEdit(
+    losslessSource.value,
+    losslessFormat.value,
+    losslessModel.value.version,
+    span.id,
+    diff.localStart,
+    diff.localEnd,
+    diff.insertText,
+  )
+  if (res.ok && res.patch) {
+    emit(
+      'rich-patch',
+      props.docUid ?? 0,
+      props.docKey ?? '',
+      props.docRev ?? 0,
+      losslessModel.value.version,
+      res.patch.start,
+      res.patch.end,
+      res.unitStart,
+      res.unitEnd,
+      res.patch.text,
+      res.before,
+    )
+  } else {
+    // Refused: revert span DOM immediately (zero mutation) and trigger safe fallback banner.
+    const prevCaret = Math.max(0, Math.min(lastSpanCaret.get(span.id) ?? span.text.length, span.text.length))
+    el.textContent = span.text
+    restoreCaretOffsetIn(el, prevCaret)
+    emitRichFallback(
+      res.reason,
+      res.message,
+      res.fallbackLine,
+      res.fallbackByteStart,
+      res.fallbackByteEnd,
+      res.pendingText,
+    )
+  }
+}
+
+function onSpanCompStart(span: EditableTextSpan): void {
+  composingSpans.add(span.id)
+}
+
+function onSpanCompEnd(span: EditableTextSpan, e: CompositionEvent): void {
+  composingSpans.delete(span.id)
+  const el = e.currentTarget as HTMLElement | null
+  if (el) commitSpanDomDiff(span, el)
+}
+
+function onSpanBeforeInput(span: EditableTextSpan, e: InputEvent): void {
+  if (props.canEdit === false || props.streaming) {
+    e.preventDefault()
+    return
+  }
+  const pending = typeof e.data === 'string' ? e.data : ''
+  if (detectCrossNodeSelection(pending)) {
+    e.preventDefault()
+    return
+  }
+  if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+    e.preventDefault()
+    emitRichFallback(
+      'syntax_boundary:newline',
+      '换行会改变块级结构边界，请切回源码编辑',
+      span.line,
+      span.byteEnd,
+      span.byteEnd,
+      '\n',
+    )
+  }
+}
+
+function onSpanInput(span: EditableTextSpan, e: Event): void {
+  if (composingSpans.has(span.id) || (e as InputEvent).isComposing) return
+  const el = e.currentTarget as HTMLElement | null
+  if (el) commitSpanDomDiff(span, el)
+}
+
+function onSpanKeydown(span: EditableTextSpan, e: KeyboardEvent): void {
+  const mod = e.ctrlKey || e.metaKey
+  if (mod && !e.altKey) {
+    const k = e.key.toLowerCase()
+    if (k === 'z' && !e.shiftKey) {
+      if (composingSpans.size > 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      emit('rich-undo')
+      return
+    }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) {
+      if (composingSpans.size > 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      emit('rich-redo')
+      return
+    }
+  }
+  if (e.key === 'Enter' && !e.isComposing && !composingSpans.has(span.id)) {
+    e.preventDefault()
+    e.stopPropagation()
+    emitRichFallback(
+      'syntax_boundary:newline',
+      '换行会改变块级结构边界，请切回源码编辑',
+      span.line,
+      span.byteEnd,
+      span.byteEnd,
+      '\n',
+    )
+    return
+  }
+  if (!mod && !e.altKey && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete')) {
+    const pending = e.key.length === 1 ? e.key : ''
+    if (detectCrossNodeSelection(pending)) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+}
+
+function onSpanPaste(span: EditableTextSpan, e: ClipboardEvent): void {
+  e.preventDefault()
+  e.stopPropagation()
+  const pasted = e.clipboardData?.getData('text/plain') ?? ''
+  if (!pasted) return
+  if (detectCrossNodeSelection(pasted)) return
+  const el = e.currentTarget as HTMLElement | null
+  if (!el) return
+  const caret = currentCaretOffsetIn(el)
+  const beforeStr = span.text
+  const nextStr = beforeStr.slice(0, caret) + pasted + beforeStr.slice(caret)
+  const diff = diffSpanTextUtf8(beforeStr, nextStr)
+  if (!diff) return
+  const res = applyLosslessRichEdit(
+    losslessSource.value,
+    losslessFormat.value,
+    losslessModel.value.version,
+    span.id,
+    diff.localStart,
+    diff.localEnd,
+    diff.insertText,
+  )
+  if (res.ok && res.patch) {
+    el.textContent = nextStr
+    lastSpanCaret.set(span.id, caret + pasted.length)
+    restoreCaretOffsetIn(el, caret + pasted.length)
+    emit(
+      'rich-patch',
+      props.docUid ?? 0,
+      props.docKey ?? '',
+      props.docRev ?? 0,
+      losslessModel.value.version,
+      res.patch.start,
+      res.patch.end,
+      res.unitStart,
+      res.unitEnd,
+      res.patch.text,
+      res.before,
+    )
+  } else {
+    emitRichFallback(
+      res.reason,
+      res.message,
+      res.fallbackLine,
+      res.fallbackByteStart,
+      res.fallbackByteEnd,
+      res.pendingText,
+    )
+  }
+}
+
+function onProtectedClick(seg: ProtectedSpan, e: MouseEvent): void {
+  ;(e.currentTarget as HTMLElement | null)?.focus?.()
+  // Clicking a protected wikilink with Ctrl/Alt opens it; regular click focuses it so editing triggers fallback.
+  if (seg.kind === 'wiki_link' && (e.ctrlKey || e.metaKey)) {
+    const inner = seg.raw.slice(2, -2).trim()
+    if (inner) emit('open-wiki-link', inner)
+  }
+}
+
+function onProtectedKeydown(seg: ProtectedSpan, e: KeyboardEvent): void {
+  const mod = e.ctrlKey || e.metaKey
+  if (mod && !e.altKey) {
+    const k = e.key.toLowerCase()
+    if (k === 'z' && !e.shiftKey) {
+      e.preventDefault()
+      e.stopPropagation()
+      emit('rich-undo')
+      return
+    }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) {
+      e.preventDefault()
+      e.stopPropagation()
+      emit('rich-redo')
+      return
+    }
+    return
+  }
+  if (e.altKey) return
+  if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter') {
+    e.preventDefault()
+    e.stopPropagation()
+    const pending = e.key === 'Enter' ? '\n' : e.key.length === 1 ? e.key : ''
+    emitRichFallback(
+      `protected_syntax:${seg.kind}`,
+      `受保护语法（${seg.label}）不可直接富文本改写`,
+      seg.line,
+      seg.byteStart,
+      seg.byteEnd,
+      pending,
+    )
+  }
+}
+
+function onProtectedPaste(seg: ProtectedSpan, e: ClipboardEvent): void {
+  e.preventDefault()
+  e.stopPropagation()
+  const pending = e.clipboardData?.getData('text/plain') ?? ''
+  emitRichFallback(
+    `protected_syntax:${seg.kind}`,
+    `受保护语法（${seg.label}）不可直接富文本改写`,
+    seg.line,
+    seg.byteStart,
+    seg.byteEnd,
+    pending,
+  )
+}
+
+function onProtectedBeforeInput(seg: ProtectedSpan, e: InputEvent): void {
+  e.preventDefault()
+  e.stopPropagation()
+  const pending = typeof e.data === 'string' ? e.data : ''
+  emitRichFallback(
+    `protected_syntax:${seg.kind}`,
+    `受保护语法（${seg.label}）不可直接富文本改写`,
+    seg.line,
+    seg.byteStart,
+    seg.byteEnd,
+    pending,
+  )
+}
+
+function onLosslessKeydown(e: KeyboardEvent): void {
+  const mod = e.ctrlKey || e.metaKey
+  if (mod && !e.altKey) {
+    const k = e.key.toLowerCase()
+    if (k === 'z' && !e.shiftKey) {
+      if (composingSpans.size > 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      emit('rich-undo')
+      return
+    }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) {
+      if (composingSpans.size > 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      emit('rich-redo')
+      return
+    }
+  }
+  if (!mod && !e.altKey && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete')) {
+    const pending = e.key.length === 1 ? e.key : ''
+    if (detectCrossNodeSelection(pending)) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+}
 
 // PLAN-044 T5: focus-block channel — emits the anchor block (id +
 // getBlockMap-measured height, null = clear). Push-emit form per the engine's
@@ -477,6 +1038,7 @@ const slashItems = getSlashItems({ extraSlashItems: props.extraSlashItems })
 let lastEmittedMd: string | null = serialize(engine.doc, true)
 
 engine.onChange(() => {
+  if (props.losslessMode) return
   repaintVersion.value++ // async content loads / every change repaints
   // PLAN-044 T5/待澄清①: focus-block channel — vue 臂 gate：仅文本变更
   //（未回显窗口）发射聚焦块，纯选区变化发射 null（清空 ghost）。聚焦即
@@ -489,6 +1051,7 @@ engine.onChange(() => {
 })
 
 function emitUpdate(): boolean {
+  if (props.losslessMode) return false
   // emitIds=true: re-emit persistent ^anchors from the `anchor` attr so the
   // store/save round trip never loses them (the text itself stays clean —
   // applyAnchorsDeep stripped them at parse time).
@@ -508,6 +1071,7 @@ let suppressNextFocusEmit = false
 watch(
   () => props.modelValue ?? props.content,
   (md) => {
+    if (props.losslessMode) return
     if (md != null && md !== serialize(engine.doc, true)) {
       suppressNextFocusEmit = true
       engine.replaceDoc(docFromMarkdown(md))

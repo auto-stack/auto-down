@@ -53,3 +53,19 @@ export {
   isInsideFencedCodeBlock,
   type SourceEnterEdit,
 } from './source-list-continue'
+export {
+  buildLosslessRichModel,
+  applyLosslessRichEdit,
+  applyLosslessRichRangeEdit,
+  applyVersionedSrcPatch,
+  diffSpanTextUtf8,
+  lineNumberAtByte,
+  type DocFormat,
+  type EditableTextSpan,
+  type ProtectedSpan,
+  type LosslessBlockPart,
+  type LosslessRichBlock,
+  type LosslessRichModel,
+  type LosslessRichEditResult,
+  type VersionedPatchApplyResult,
+} from './lossless-rich-patch'

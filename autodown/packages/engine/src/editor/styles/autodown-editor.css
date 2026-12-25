@@ -1483,3 +1483,130 @@ ol.list-node {
 .autodown-editor.is-dark .autodown-editor-content pre code .hljs-type {
   color: #7ee787;
 }
+
+/* ─── PLAN-052: Lossless Source-Range Rich Editor Surface ─── */
+.autodown-lossless-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 0.5rem 0.25rem;
+}
+
+.autodown-lossless-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin: 0.6rem 0 0.25rem;
+}
+
+.autodown-lossless-heading-marker {
+  color: var(--ad-muted, #6b7280);
+  opacity: 0.6;
+  font-weight: 600;
+  user-select: none;
+  margin-right: 0.15rem;
+}
+
+.autodown-lossless-paragraph {
+  margin: 0.25rem 0;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.autodown-lossless-span {
+  outline: none;
+  border-radius: 3px;
+  min-width: 1ch;
+  display: inline;
+  white-space: pre-wrap;
+}
+
+.autodown-lossless-span:focus {
+  background: rgb(var(--ad-accent-rgb, 79 70 229) / 0.08);
+  box-shadow: 0 0 0 1px rgb(var(--ad-accent-rgb, 79 70 229) / 0.28);
+}
+
+.autodown-lossless-span.is-empty-placeholder:empty::before {
+  content: attr(data-placeholder);
+  color: var(--ad-muted, #6b7280);
+  pointer-events: none;
+}
+
+.autodown-protected-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.05rem 0.4rem;
+  margin: 0 0.12rem;
+  border-radius: 5px;
+  border: 1px dashed rgba(217, 119, 6, 0.55);
+  background: rgba(217, 119, 6, 0.1);
+  color: var(--ad-accent-strong, #4338ca);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  user-select: none;
+  cursor: not-allowed;
+}
+
+.autodown-protected-inline:focus {
+  outline: 2px solid rgba(245, 158, 11, 0.7);
+  outline-offset: 1px;
+}
+
+.autodown-protected-block {
+  position: relative;
+  border: 1px dashed var(--ad-border, #3f3f46);
+  border-radius: 8px;
+  background: rgba(128, 128, 148, 0.06);
+  padding: 0.65rem 0.85rem;
+  outline: none;
+}
+
+.autodown-protected-block:focus {
+  border-color: rgba(245, 158, 11, 0.75);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+}
+
+.autodown-protected-block-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.35rem;
+}
+
+.autodown-protected-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 4px;
+  border: 1px solid var(--ad-border, #3f3f46);
+  background: rgba(128, 128, 148, 0.12);
+  color: var(--ad-muted, #9ca3af);
+  font-size: 0.72rem;
+  user-select: none;
+}
+
+.autodown-protected-pre {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--ad-fg, #111827);
+}
+
+.autodown-lossless-unlocatable {
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.1);
+  color: #f59e0b;
+  font-size: 0.875rem;
+}

@@ -1365,6 +1365,7 @@ function onBlockDragLeave(blk: LosslessRichBlock): void {
 
 function onBlockDrop(blk: LosslessRichBlock, e: DragEvent): void {
   e.preventDefault()
+  e.stopPropagation()
   const srcId = dragState.value.sourceBlockId
   const pos = dragState.value.position ?? 'after'
   dragState.value = { sourceBlockId: '', targetBlockId: '', position: null }
@@ -1381,7 +1382,9 @@ function onBlockDragEnd(): void {
 function openSlashMenuForBlock(blk: LosslessRichBlock, e: Event, convertEmpty = false): void {
   if (!canLosslessEdit.value) return
   blockMenuState.value.visible = false
-  const pos = relativeCoordsFor(e.currentTarget as HTMLElement | null)
+  const triggerEl = e.currentTarget as HTMLElement | null
+  const rowEl = triggerEl?.closest<HTMLElement>('.autodown-block-row') ?? triggerEl
+  const pos = relativeCoordsFor(rowEl)
   losslessSlash.value = {
     visible: true,
     afterBlockId: blk.id,
